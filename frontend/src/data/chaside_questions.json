@@ -1,0 +1,982 @@
+[
+  {
+    "id": 1,
+    "texto": "¿Aceptarías trabajar escribiendo artículos en la sección económica de un diario?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "C",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 2,
+    "texto": "¿Te ofrecerías para organizar la despedida de soltero de uno de tus amigos?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "A",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 3,
+    "texto": "¿Te gustaría dirigir/crear un proyecto de urbanización en tu provincia?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "I",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 4,
+    "texto": "¿A una frustración siempre opones un pensamiento positivo?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "E",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 5,
+    "texto": "¿Te dedicarías a socorrer a personas accidentadas o atacadas por asaltantes?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "S",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 6,
+    "texto": "¿Cuando eras chico, te interesaba saber cómo estaban construidos tus juguetes?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "I",
+    "tipo": "Interes"
+  },
+  {
+    "id": 7,
+    "texto": "¿Te interesan más los misterios de la naturaleza que los secretos de la tecnología?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "E",
+    "tipo": "Interes"
+  },
+  {
+    "id": 8,
+    "texto": "¿Escuchas atentamente los problemas que te plantean tus amigos?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "H",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 9,
+    "texto": "¿Te ofrecerías para explicar a tus compañeros un determinado tema que ellos no entendieron?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "H",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 10,
+    "texto": "¿Eres exigente y crítico con tu equipo de trabajo?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "E",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 11,
+    "texto": "¿Te atrae armar rompecabezas o puzzles?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "I",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 12,
+    "texto": "¿Te gustaría conocer la diferencia entre macroeconomía y microeconomía?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "C",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 13,
+    "texto": "¿Usar uniforme te hace sentir distinto, importante?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "D",
+    "tipo": "Interes"
+  },
+  {
+    "id": 14,
+    "texto": "¿Participarías como profesional en un espectáculo de acrobacia aérea?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "E",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 15,
+    "texto": "¿Organizas tu dinero de manera que te alcance hasta el próximo cobro?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "C",
+    "tipo": "Interes"
+  },
+  {
+    "id": 16,
+    "texto": "¿Convences fácilmente a otras personas sobre la validez de tus argumentos?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "E",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 17,
+    "texto": "¿Te gustaría estar informado sobre los nuevos descubrimientos que se están realizando sobre el origen del Universo?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "E",
+    "tipo": "Interes"
+  },
+  {
+    "id": 18,
+    "texto": "¿Ante una situación de emergencia actúas rápidamente?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "D",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 19,
+    "texto": "¿Cuando tienes que resolver un problema matemático, perseveras hasta encontrar la solución?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "I",
+    "tipo": "Interes"
+  },
+  {
+    "id": 20,
+    "texto": "¿Si te convocara tu club preferido para planificar, organizar y dirigir un campo de deportes, aceptarías?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "E",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 21,
+    "texto": "¿Eres el que pone un toque de alegría en las fiestas?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "A",
+    "tipo": "Interes"
+  },
+  {
+    "id": 22,
+    "texto": "¿Crees que los detalles son tan importantes como el todo?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "I",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 23,
+    "texto": "¿Te sentirías a gusto trabajando en un ámbito hospitalario?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "S",
+    "tipo": "Interes"
+  },
+  {
+    "id": 24,
+    "texto": "¿Te gustaría participar para mantener el orden ante grandes desórdenes y cataclismos?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "D",
+    "tipo": "Interes"
+  },
+  {
+    "id": 25,
+    "texto": "¿Pasarías varias horas leyendo algún libro de tu interés?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "A",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 26,
+    "texto": "¿Planificas detalladamente tus trabajos antes de empezar?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "I",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 27,
+    "texto": "¿Entablas una relación casi personal con tu ordenador?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "I",
+    "tipo": "Interes"
+  },
+  {
+    "id": 28,
+    "texto": "¿Disfrutas modelando con arcilla?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "A",
+    "tipo": "Interes"
+  },
+  {
+    "id": 29,
+    "texto": "¿Ayudas habitualmente a los no videntes (a quien lo necesite) a cruzar la calle?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "S",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 30,
+    "texto": "¿Consideras importante que desde la educación secundaria se fomente la actitud crítica y la participación activa?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "H",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 31,
+    "texto": "¿Aceptarías que las mujeres formaran parte de las fuerzas armadas bajo las mismas normas que los hombres?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "D",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 32,
+    "texto": "¿Te gustaría crear nuevas técnicas para descubrir las patologías de algunas enfermedades a través del microscopio?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "S",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 33,
+    "texto": "¿Participarías en una campaña de prevención contra la enfermedad como el sida?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "S",
+    "tipo": "Interes"
+  },
+  {
+    "id": 34,
+    "texto": "¿Te interesan los temas relacionados al pasado y a la evolución del hombre?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "H",
+    "tipo": "Interes"
+  },
+  {
+    "id": 35,
+    "texto": "¿Te incluirías en un proyecto de investigación de los movimientos sísmicos y sus consecuencias?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "E",
+    "tipo": "Interes"
+  },
+  {
+    "id": 36,
+    "texto": "¿Fuera de los horarios escolares, dedicas algún día de la semana a la realización de actividades corporales?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "E",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 37,
+    "texto": "¿Te interesan las actividades de mucha acción y de reacción rápida en situaciones imprevistas y de algún peligro?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "D",
+    "tipo": "Interes"
+  },
+  {
+    "id": 38,
+    "texto": "¿Te ofrecerías para colaborar como voluntario en los gabinetes espaciales de la NASA?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "I",
+    "tipo": "Interes"
+  },
+  {
+    "id": 39,
+    "texto": "¿Te gusta más el trabajo manual que el trabajo intelectual?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "E",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 40,
+    "texto": "¿Estarías dispuesto a renunciar a un momento placentero para ofrecer tu servicio como profesional (ayudando)?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "S",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 41,
+    "texto": "¿Participarías de una investigación sobre la violencia en el fútbol?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "E",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 42,
+    "texto": "¿Te gustaría trabajar en un laboratorio mientras estudias?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "S",
+    "tipo": "Interes"
+  },
+  {
+    "id": 43,
+    "texto": "¿Arriesgarías tu vida para salvar la vida de otro que no conoces?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "D",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 44,
+    "texto": "¿Te agradaría hacer un curso de primeiros auxilios?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "S",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 45,
+    "texto": "¿Tolerarías empezar tantas veces como fuere necesario hasta obtener el logro deseado?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "E",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 46,
+    "texto": "¿Distribuyes tu horarios del día adecuadamente para poder hacer todo lo planeado?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "E",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 47,
+    "texto": "¿Harías un curso para aprender a fabricar los instrumentos y/o piezas de las máquinas o aparatos con que trabajas?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "I",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 48,
+    "texto": "¿Elegirías una profesión en la tuvieras que estar algunos meses alejado de tu familia, por ejemplo el marino?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "D",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 49,
+    "texto": "¿Te radicarías en una zona agrícola-ganadera para desarrollar tus actividades como profesional?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "E",
+    "tipo": "Interes"
+  },
+  {
+    "id": 50,
+    "texto": "¿Cuando estás en un grupo trabajando, te entusiasma producir ideas originales y que sean tenidas en cuenta?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "A",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 51,
+    "texto": "¿Te resulta fácil coordinar un grupo de trabajo?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "E",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 52,
+    "texto": "¿Te resultó interesante el estudio de las ciencias biológicas?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "E",
+    "tipo": "Interes"
+  },
+  {
+    "id": 53,
+    "texto": "¿Si una gran empresa solicita un profesional como gerente de comercialización, te sentirías a gusto desempeñando ese rol?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "C",
+    "tipo": "Interes"
+  },
+  {
+    "id": 54,
+    "texto": "¿Te incluirías en un proyecto nacional de desarrollo de la principal fuente de recursos de tu provincia?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "E",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 55,
+    "texto": "¿Tienes interés por saber cuales son las causas que determinan ciertos fenómenos, aunque saberlo no altere tu vida?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "E",
+    "tipo": "Interes"
+  },
+  {
+    "id": 56,
+    "texto": "¿Descubriste algún filósofo o escritor que haya expresado tus mismas ideas con antelación?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "H",
+    "tipo": "Interes"
+  },
+  {
+    "id": 57,
+    "texto": "¿Desearías que te regalen algún instrumento musical para tu cumpleaños?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "A",
+    "tipo": "Interes"
+  },
+  {
+    "id": 58,
+    "texto": "¿Aceptarías colaborar con el cumplimiento de las normas en lugares públicos?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "D",
+    "tipo": "Interes"
+  },
+  {
+    "id": 59,
+    "texto": "¿Crees que tus ideas son importantes, y haces todo lo posible para ponerlas en práctica?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "E",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 60,
+    "texto": "¿Cuando se descompone un artefacto en tu casa, te dispones prontamente a repararlo?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "I",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 61,
+    "texto": "¿Formarías parte de un equipo de trabajo orientado a la preservación de la flora y la fauna en extinción?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "E",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 62,
+    "texto": "¿Leerías revistas relacionadas con los últimos avances científicos y tecnológicos en el área de la salud?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "S",
+    "tipo": "Interes"
+  },
+  {
+    "id": 63,
+    "texto": "¿Preservar las raíces culturales de nuestro país, te parece importante y necesario?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "H",
+    "tipo": "Interes"
+  },
+  {
+    "id": 64,
+    "texto": "¿Te gustaría realizar una investigación que contribuyera a hacer más justa la distribución de la riqueza?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "C",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 65,
+    "texto": "¿Te gustaría realizar tareas auxiliares en una nave, como por ejemplo izado y arriado de velas, pintura y conservación del casco, arreglo de averías, conservación de motores, etc.?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "I",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 66,
+    "texto": "¿Crees que un país debe poseer la más alta tecnología armamentista, a cualquier precio?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "D",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 67,
+    "texto": "¿La libertad y la justicia son valores fundamentales en tu vida?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "H",
+    "tipo": "Interes"
+  },
+  {
+    "id": 68,
+    "texto": "¿Aceptarías hacer una práctica pagadas en una industria de productos alimenticios en el sector de control de calidad?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "E",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 69,
+    "texto": "¿Consideras que la salud pública debe ser prioritaria, gratuita y eficiente para todos?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "S",
+    "tipo": "Interes"
+  },
+  {
+    "id": 70,
+    "texto": "¿Te interesaría investigar sobre alguna nueva vacuna?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "S",
+    "tipo": "Interes"
+  },
+  {
+    "id": 71,
+    "texto": "¿En un equipo de trabajo, preferís el rol de coordinator?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "E",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 72,
+    "texto": "¿En una discusión entre amigos, te ofreces como mediador?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "H",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 73,
+    "texto": "¿Estás de acuerdo con la formación de un cuerpo de soldados profesionales?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "D",
+    "tipo": "Interes"
+  },
+  {
+    "id": 74,
+    "texto": "¿Lucharías por una causa justa hasta las últimas consecuencias?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "E",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 75,
+    "texto": "¿Te gustaría investigar científicamente sobre cultivos agrícolas?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "E",
+    "tipo": "Interes"
+  },
+  {
+    "id": 76,
+    "texto": "¿Harías un nuevo diseño de una prenda pasada de moda, ante una reunión?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "A",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 77,
+    "texto": "¿Visitarías un observatorio astronómico para conocer en acción el funcionamiento de los aparatos?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "E",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 78,
+    "texto": "¿Dirigirías el área de importación y exportación de una empresa?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "C",
+    "tipo": "Interes"
+  },
+  {
+    "id": 79,
+    "texto": "¿Te cohíbes/inhibes –cortas- al entrar a un lugar nuevo con gente desconocida?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "E",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 80,
+    "texto": "¿Te gratificaría el trabajar con niños?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "E",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 81,
+    "texto": "¿Harías el diseño de un cartel o afiche para una campaña contra el sida?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "A",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 82,
+    "texto": "¿Dirigirías un grupo de teatro independiente?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "A",
+    "tipo": "Interes"
+  },
+  {
+    "id": 83,
+    "texto": "¿Enviarías tu curriculum a una empresa automotriz que solicita gerente para su área de producción?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "I",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 84,
+    "texto": "¿Participarías en un grupo de defensa internacional dentro de alguna fuerza armada?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "D",
+    "tipo": "Interes"
+  },
+  {
+    "id": 85,
+    "texto": "¿Te costearías tus estudios trabajando en una auditoría –revisión de las cuentas-?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "C",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 86,
+    "texto": "¿Eres de los que defiendes causas perdidas?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "H",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 87,
+    "texto": "¿Ante una emergencia epidémica participarías en una campaña brindando tu ayuda?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "S",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 88,
+    "texto": "¿Sabrías responder que significa ADN o ARN?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "E",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 89,
+    "texto": "¿Elegirías una carrera cuyo instrumento de trabajo fuere la utilización de un idioma extranjero?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "H",
+    "tipo": "Interes"
+  },
+  {
+    "id": 90,
+    "texto": "¿Trabajar con objetos, máquinas, te resulta más gratificante que trabajar con personas?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "I",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 91,
+    "texto": "¿Te resultaría gratificante ser asesor contable en una empresa reconocida?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "C",
+    "tipo": "Interes"
+  },
+  {
+    "id": 92,
+    "texto": "¿Ante un llamado solidario, te ofrecerías para cuidar a un enfermo?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "S",
+    "tipo": "Interes"
+  },
+  {
+    "id": 93,
+    "texto": "¿Te atrae investigar sobre los misterios del universo, por ejemplo los agujeros negros?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "E",
+    "tipo": "Interes"
+  },
+  {
+    "id": 94,
+    "texto": "¿El trabajo individual te resulta más rápido y efectivo que el trabajo grupal?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "E",
+    "tipo": "Aptitud"
+  },
+  {
+    "id": 95,
+    "texto": "¿Dedicarías parte de tu tiempo a ayudar a personas con carencias o necesitadas?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "S",
+    "tipo": "Interes"
+  },
+  {
+    "id": 96,
+    "texto": "¿Cuando eliges tu ropa o decoras un ambiente, tienes en cuenta la combinación de los colores, las telas o el estilo de los muebles?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "A",
+    "tipo": "Interes"
+  },
+  {
+    "id": 97,
+    "texto": "¿Te gustaría trabajar como profesional dirigiendo la construcción de una empresa hidroeléctrica?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "I",
+    "tipo": "Interes"
+  },
+  {
+    "id": 98,
+    "texto": "¿Sabes qué es el PIB? Se trata de un concepto económico. ¿Te gusta este tipo de tema?",
+    "opciones": [
+      "Sí",
+      "No"
+    ],
+    "area": "C",
+    "tipo": "Interes"
+  }
+]
