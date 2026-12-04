@@ -1,3 +1,5 @@
+import { openCheckedDataSource } from './database/checked-data-source';
+import { SchemaCompatibilityError } from './database/schema-compatibility';
 import { databaseOptions } from './database/database-options';
 import { RolesGuard } from './auth/guards/roles.guard';
 import { validateEnvironment } from './auth/auth.config';
@@ -22,7 +24,11 @@ import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
       useFactory: () => ({
         ...databaseOptions(),
         autoLoadEntities: true,
+        retryAttempts: 3,
+        toRetry: (error: unknown) =>
+          !(error instanceof SchemaCompatibilityError),
       }),
+      dataSourceFactory: openCheckedDataSource,
     }),
 
     AuthModule,

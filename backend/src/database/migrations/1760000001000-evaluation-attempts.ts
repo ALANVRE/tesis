@@ -1,7 +1,18 @@
 import { MigrationInterface, QueryRunner } from 'typeorm';
+import {
+  assertLegacyRelations,
+  checkDatabaseSchema,
+  SchemaCompatibilityError,
+} from '../schema-compatibility';
 
 export class EvaluationAttempts1760000001000 implements MigrationInterface {
   async up(runner: QueryRunner): Promise<void> {
+    if ((await checkDatabaseSchema(runner)) !== 'heredado') {
+      throw new SchemaCompatibilityError(
+        'La migración de intentos requiere el esquema heredado compatible.',
+      );
+    }
+    await assertLegacyRelations(runner);
     await runner.query(`
       CREATE TABLE evaluation_catalogs (
         version varchar(64) PRIMARY KEY CHECK (version ~ '^[a-f0-9]{64}$'),

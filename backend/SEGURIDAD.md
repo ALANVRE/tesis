@@ -34,7 +34,7 @@ No hay un endpoint de cambio de roles. La autorización usa el rol actual de la 
 
 ## Desarrollo en Codex Cloud
 
-El flujo completo de la Fase 3 requiere un esquema migrado. Sobre el esquema anterior, el arranque y el login pueden responder correctamente mientras las rutas de resultados e intentos fallan. Para bases nuevas o para una actualización autorizada, sigue el [procedimiento de migración y respaldo](INTEGRIDAD_RESULTADOS.md#migraciones-respaldo-y-recuperación).
+El backend requiere un esquema migrado y se detiene antes de aceptar conexiones si detecta migraciones pendientes o incompatibilidad. Para bases nuevas o para una actualización autorizada, sigue el [prechequeo y procedimiento de migración y respaldo](BASE_DATOS_MIGRACIONES.md).
 
 Carga `/workspace/.tesis-dev/postgres.sh` desde Bash. El asistente de instalación
 genera la contraseña de PostgreSQL y el secreto JWT local fuera del repositorio,

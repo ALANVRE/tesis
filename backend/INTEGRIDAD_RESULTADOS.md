@@ -40,12 +40,10 @@ PostgreSQL fija `iniciadoEn` al registrar el inicio. El temporizador visual del 
 
 ## Migraciones, respaldo y recuperación
 
-- `1760000000000-baseline` representa las seis tablas anteriores. Crea las tablas que falten en una base vacía. En una base con el esquema de la fase anterior conserva las tablas existentes y se registra en el historial de TypeORM.
+- `1760000000000-baseline` representa las seis tablas anteriores. Crea las tablas en una base vacía. Si detecta el esquema anterior completo y compatible, lo adopta sin modificar sus tablas.
 - `1760000001000-evaluation-attempts` añade las tablas y restricciones de trazabilidad y una referencia nullable en resultados. Carece de operaciones que borren o recalculen filas. El arranque tiene `synchronize: false` y `migrationsRun: false`. Las migraciones solo se ejecutan por orden explícita.
 
-**Requisito de arranque.** Sobre una copia desechable del esquema anterior, el backend inició y el login y la consulta de cuestionarios respondieron correctamente. El listado administrativo de resultados y las rutas de intentos y entrega requieren las tablas nuevas y la columna `attemptId`. El listado y el inicio de intentos devolvieron HTTP 500 antes de migrar. El arranque no cambió el esquema ni las filas de resultados. Tras la migración, el listado respondió 200 y el inicio de intentos, 201. La respuesta del login o del listado de cuestionarios por sí sola no indica que la Fase 3 esté lista.
-
-Mantén la versión anterior para el flujo completo sobre el esquema persistente actual hasta obtener autorización para migrar. Para habilitar la Fase 3, aplica ambas migraciones antes de activar el backend y el frontend nuevos.
+**Requisito de arranque.** El backend inspecciona el esquema y el historial antes de abrir el puerto. Un esquema anterior o incompatible detiene el arranque con un diagnóstico. Consulta [el prechequeo y el procedimiento de despliegue](BASE_DATOS_MIGRACIONES.md).
 
 Tras obtener autorización para la base indicada, detener las escrituras de la versión anterior durante el cambio de esquema. Conservar un `pg_dump --format=custom` cifrado y con acceso limitado. Restaurarlo primero con `pg_restore` en una **base aislada**, comprobar el esquema de origen y contrastar conteos y resultados con una muestra sintética protegida. Compilar el backend y cargar `DB_HOST`, `DB_PORT`, `DB_USER`, `DB_PASSWORD` y `DB_NAME` desde el entorno autorizado. Desde `backend`, ejecutar:
 
