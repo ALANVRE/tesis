@@ -3,10 +3,10 @@ import { useState, useEffect, useRef } from 'react';
 interface CountdownTimerProps {
   minutes: number;
   onTimeout: () => void;
-  isRunning: boolean;
+  deadline?: number;
 }
 
-export const CountdownTimer = ({ minutes, onTimeout, isRunning }: CountdownTimerProps) => {
+export const CountdownTimer = ({ minutes, onTimeout, deadline }: CountdownTimerProps) => {
   const [segundosRestantes, setSegundosRestantes] = useState(minutes * 60);
   const onTimeoutRef = useRef(onTimeout);
 
@@ -15,24 +15,27 @@ export const CountdownTimer = ({ minutes, onTimeout, isRunning }: CountdownTimer
   }, [onTimeout]);
 
   useEffect(() => {
-    if (!isRunning || segundosRestantes <= 0) return;
+    if (deadline === undefined) return;
 
-    const timer = setInterval(() => {
-      setSegundosRestantes((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          setTimeout(() => onTimeoutRef.current(), 0);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+    const tick = () => {
+      const remaining = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      setSegundosRestantes(remaining);
+      if (remaining === 0) {
+        clearInterval(timer);
+        onTimeoutRef.current();
+      }
+    };
+    const initialTick = window.setTimeout(tick, 0);
+    const timer = window.setInterval(tick, 250);
 
-    return () => clearInterval(timer);
-  }, [isRunning, segundosRestantes]);
+    return () => {
+      clearTimeout(initialTick);
+      clearInterval(timer);
+    };
+  }, [deadline]);
 
   const totalSegundos = minutes * 60;
-  const progreso = segundosRestantes / totalSegundos;
+  const progreso = totalSegundos > 0 ? Math.min(segundosRestantes / totalSegundos, 1) : 0;
   const mins = Math.floor(segundosRestantes / 60);
   const segs = segundosRestantes % 60;
   const radio = 36;

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import axios from 'axios';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useTests } from '../context/TestContext';
 import { useToast } from '../components/Toast';
@@ -9,7 +10,7 @@ import type { Pregunta } from '../types';
 const ActiveEvaluation = () => {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
-  const { getTestById, finalizarEvaluacion } = useTests();
+  const { getTestById, finalizarEvaluacion, loading: cargandoEvaluaciones } = useTests();
   const { addToast } = useToast();
 
   const test = getTestById(Number(id));
@@ -23,17 +24,31 @@ const ActiveEvaluation = () => {
   const [showReview, setShowReview] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [tiempoAgotado, setTiempoAgotado] = useState(false);
+  const [deadline, setDeadline] = useState<number>();
+  const [versionCatalogo, setVersionCatalogo] = useState('');
+  const [catalogoObsoleto, setCatalogoObsoleto] = useState(false);
+  const submissionPending = useRef(false);
   const [mostrarInstrucciones, setMostrarInstrucciones] = useState(true);
-  const [errorPreguntas, setErrorPreguntas] = useState(false);
+  const [errorPreguntas, setErrorPreguntas] = useState('');
   const mainRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!id) return;
     const controller = new AbortController();
     void api.get<Pregunta[]>(`/tests/${id}/preguntas`, { signal: controller.signal })
-      .then(res => setPreguntas(res.data))
-      .catch(() => {
-        if (!controller.signal.aborted) setErrorPreguntas(true);
+      .then(res => {
+        const version = res.headers['x-catalog-version'];
+        if (typeof version !== 'string' || !/^[a-f0-9]{64}$/.test(version) ||
+            !Array.isArray(res.data) || res.data.length === 0) {
+          throw new Error('Catálogo no disponible');
+        }
+        setVersionCatalogo(version);
+        setPreguntas(res.data);
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          setErrorPreguntas(permissionError(error, 'No se pudo cargar esta evaluación. Comprueba tu conexión o consulta con el administrador.'));
+        }
       })
       .finally(() => {
         if (!controller.signal.aborted) setCargandoPreguntas(false);
@@ -41,7 +56,9 @@ const ActiveEvaluation = () => {
     return () => controller.abort();
   }, [id]);
 
-  const progreso = preguntas.length > 0 ? ((preguntaActual + 1) / preguntas.length) * 100 : 0;
+  const preguntasRespondidas = preguntas.filter(({ id, opciones }) => opciones.includes(respuestas[id])).length;
+  const todasRespondidas = preguntas.length > 0 && preguntasRespondidas === preguntas.length;
+  const progreso = preguntas.length > 0 ? (preguntasRespondidas / preguntas.length) * 100 : 0;
   const pregunta = preguntas[preguntaActual];
 
   const handleSeleccionarOpcion = (opcion: string) => {
@@ -64,7 +81,7 @@ const ActiveEvaluation = () => {
   };
 
   const handleKeyDown = useCallback((e: KeyboardEvent) => {
-    if (showReview || showConfirm) return;
+    if (mostrarInstrucciones || showReview || showConfirm || tiempoAgotado) return;
     const p = preguntas[preguntaActual];
     if (!p) return;
 
@@ -85,15 +102,12 @@ const ActiveEvaluation = () => {
         setPreguntaActual(preguntaActual - 1);
       }
     }
-  }, [preguntaActual, showReview, showConfirm, respuestas, preguntas]);
+  }, [mostrarInstrucciones, preguntaActual, showReview, showConfirm, respuestas, preguntas, tiempoAgotado]);
 
   useEffect(() => {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [handleKeyDown]);
-
-  const preguntasRespondidas = Object.keys(respuestas).length;
-  const todasRespondidas = preguntasRespondidas === preguntas.length;
 
   const handleFinalizarClick = () => {
     if (!todasRespondidas) {
@@ -104,15 +118,22 @@ const ActiveEvaluation = () => {
   };
 
   const handleConfirmSubmit = async () => {
+    if (submissionPending.current || !todasRespondidas || !versionCatalogo || catalogoObsoleto) return;
+    submissionPending.current = true;
     setIsSubmitting(true);
     try {
-      await finalizarEvaluacion(Number(id), respuestas);
+      await finalizarEvaluacion(Number(id), versionCatalogo, respuestas);
       addToast('¡Test completado! Tus respuestas han sido enviadas.', 'success');
       navigate('/test');
     } catch (error) {
-      setTiempoAgotado(false);
-      addToast(permissionError(error, 'Error al enviar las respuestas. Intenta de nuevo.'), 'error');
+      if (axios.isAxiosError(error) && error.response?.status === 409) {
+        setCatalogoObsoleto(true);
+        addToast('Las preguntas cambiaron. Vuelve a cargar la evaluación.', 'error');
+      } else {
+        addToast(permissionError(error, 'No se confirmó el guardado. Puedes reintentar el envío.'), 'error');
+      }
     } finally {
+      submissionPending.current = false;
       setIsSubmitting(false);
       setShowConfirm(false);
     }
@@ -120,8 +141,7 @@ const ActiveEvaluation = () => {
 
   const handleTimeout = () => {
     setTiempoAgotado(true);
-    addToast('Se acabó el tiempo. Enviando respuestas...', 'warning');
-    handleConfirmSubmit();
+    if (todasRespondidas) void handleConfirmSubmit();
   };
 
   const irAPregunta = (index: number) => {
@@ -130,7 +150,14 @@ const ActiveEvaluation = () => {
 
   const parseTiempo = (tiempo: string): number => {
     const match = tiempo.match(/(\d+)/);
-    return match ? parseInt(match[1], 10) : esGHQ28 ? 15 : 30;
+    const duration = match ? Number(match[1]) : 0;
+    return Number.isSafeInteger(duration) && duration > 0 ? duration : esGHQ28 ? 15 : 30;
+  };
+
+  const minutes = parseTiempo(test?.tiempo || (esGHQ28 ? '15 min' : '30 min'));
+  const beginEvaluation = () => {
+    setDeadline(Date.now() + minutes * 60_000);
+    setMostrarInstrucciones(false);
   };
 
   if (tiempoAgotado) {
@@ -143,17 +170,30 @@ const ActiveEvaluation = () => {
             </svg>
           </div>
           <h1 className="text-2xl font-bold text-gray-800 mb-2">Tiempo agotado</h1>
-          <p className="text-gray-500">Se está procesando el envío de tus respuestas.</p>
+          <p className="text-gray-500" role="status">
+            {isSubmitting ? 'Enviando respuestas…' : catalogoObsoleto
+              ? 'Las preguntas cambiaron. Vuelve a cargar la evaluación.'
+              : todasRespondidas ? 'No se confirmó el guardado. Puedes reintentar el envío.'
+              : 'La evaluación quedó incompleta y no se guardó.'}
+          </p>
+          {!isSubmitting && (
+            <div className="mt-4 flex justify-center gap-4">
+              <button onClick={() => navigate('/test')} className="underline">Volver</button>
+              {todasRespondidas && !catalogoObsoleto && (
+                <button onClick={handleConfirmSubmit} className="font-semibold underline">Reintentar envío</button>
+              )}
+            </div>
+          )}
         </div>
       </div>
     );
   }
 
   if (errorPreguntas) {
-    return <p role="alert">No se pudo abrir esta evaluación. <a href="/test">Volver</a></p>;
+    return <p role="alert">{errorPreguntas} <a href="/test">Volver</a></p>;
   }
 
-  if (cargandoPreguntas) {
+  if (cargandoPreguntas || cargandoEvaluaciones) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-gray-50 to-blue-50">
         <div className="flex flex-col items-center gap-4">
@@ -164,6 +204,10 @@ const ActiveEvaluation = () => {
         </div>
       </div>
     );
+  }
+
+  if (!test) {
+    return <p role="alert">No se pudo cargar la información de la evaluación. <a href="/test">Volver</a></p>;
   }
 
   if (showReview) {
@@ -178,9 +222,9 @@ const ActiveEvaluation = () => {
               </p>
             </div>
             <CountdownTimer
-              minutes={parseTiempo(test?.tiempo || (esGHQ28 ? '15 min' : '30 min'))}
+              minutes={minutes}
+              deadline={deadline}
               onTimeout={handleTimeout}
-              isRunning={!showConfirm}
             />
           </div>
         </header>
@@ -235,10 +279,11 @@ const ActiveEvaluation = () => {
               Volver
             </button>
             <div className="flex items-center gap-4">
+              {catalogoObsoleto && <a className="underline" href="/test">Volver a evaluaciones</a>}
               <span className="text-sm text-gray-500">{preguntasRespondidas}/{preguntas.length} completadas</span>
               <button
                 onClick={() => setShowConfirm(true)}
-                disabled={isSubmitting}
+                disabled={isSubmitting || catalogoObsoleto}
                 className="px-8 py-3 bg-gradient-to-r from-green-600 to-green-500 text-white rounded-xl font-bold hover:from-green-700 hover:to-green-600 disabled:opacity-50 shadow-lg transition-all"
               >
                 {isSubmitting ? 'Enviando...' : 'Confirmar y Enviar'}
@@ -270,7 +315,7 @@ const ActiveEvaluation = () => {
                 </button>
                 <button
                   onClick={handleConfirmSubmit}
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || catalogoObsoleto}
                   className="flex-1 px-4 py-3 bg-green-600 text-white rounded-xl font-bold hover:bg-green-700 disabled:opacity-50 transition-colors"
                 >
                   {isSubmitting ? 'Enviando...' : 'Sí, finalizar'}
@@ -338,7 +383,7 @@ const ActiveEvaluation = () => {
           </div>
           <div className="p-6 border-t border-gray-100">
             <button
-              onClick={() => setMostrarInstrucciones(false)}
+              onClick={beginEvaluation}
               className="w-full py-3.5 bg-gradient-to-r from-blue-700 to-blue-600 hover:from-blue-800 hover:to-blue-700 text-white font-bold rounded-xl transition-all shadow-md hover:shadow-lg active:scale-[0.98]"
             >
               Comenzar Evaluación
@@ -373,9 +418,9 @@ const ActiveEvaluation = () => {
           <div className="flex items-center gap-4">
             <span className="font-semibold text-gray-700 text-sm hidden sm:inline">{test?.nombre || 'Evaluación'}</span>
             <CountdownTimer
-              minutes={parseTiempo(test?.tiempo || (esGHQ28 ? '15 min' : '30 min'))}
+              minutes={minutes}
+              deadline={deadline}
               onTimeout={handleTimeout}
-              isRunning={!showReview}
             />
           </div>
           <div className="flex items-center gap-3">

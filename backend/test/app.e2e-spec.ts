@@ -352,30 +352,46 @@ describe('AppController (e2e)', () => {
     await agent
       .post('/api/resultados')
       .auth(studentToken, student)
-      .send({ testId: denied.id, respuestas: {} })
+      .send({
+        testId: denied.id,
+        versionCatalogo: 'a'.repeat(64),
+        respuestas: {},
+      })
       .expect(403);
 
     const response = await agent
       .get(`/api/tests/${allowed.id}/preguntas`)
       .auth(studentToken, student)
       .expect(200);
-    const [question] = response.body as Pregunta[];
-    await agent
-      .post('/api/resultados')
-      .auth(studentToken, student)
-      .send({
-        testId: allowed.id,
-        respuestas: { [question.id]: 'opción inexistente' },
-      })
-      .expect(400);
+    const questions = response.body as Pregunta[];
+    const [question] = questions;
+    const versionCatalogo = String(response.headers['x-catalog-version']);
+    expect(versionCatalogo).toMatch(/^[a-f0-9]{64}$/);
     const answers = {
       testId: allowed.id,
-      respuestas: { [question.id]: question.opciones[0] },
+      versionCatalogo,
+      respuestas: Object.fromEntries(questions.map((item) => [item.id, 'Sí'])),
     };
     await agent
       .post('/api/resultados')
       .auth(studentToken, student)
-      .send({ ...answers, estudiante: 'Suplantado', tipo: 'GHQ28' })
+      .send({
+        ...answers,
+        respuestas: {
+          ...answers.respuestas,
+          [question.id]: 'opción inexistente',
+        },
+      })
+      .expect(400);
+    await agent
+      .post('/api/resultados')
+      .auth(studentToken, student)
+      .send({
+        ...answers,
+        estudiante: 'Suplantado',
+        tipo: 'GHQ28',
+        puntuacionTotal: 28,
+      })
       .expect(400);
 
     const saved = await agent
@@ -395,7 +411,16 @@ describe('AppController (e2e)', () => {
         expect.objectContaining({
           estudiante: user.nombre,
           testNombre: allowed.nombre,
-          tipo: allowed.tipo,
+          tipo: 'CHASIDE',
+          perfilVocacional: expect.arrayContaining([
+            {
+              letra: 'E',
+              areaNombre: 'Ciencias Exactas y Agrarias',
+              puntosInteres: 8,
+              puntosAptitud: 22,
+              puntuacionTotal: 30,
+            },
+          ]) as unknown,
         }),
       ],
     });
@@ -403,5 +428,119 @@ describe('AppController (e2e)', () => {
       .delete(`/api/grupos/assignments/test/${allowed.id}`)
       .auth(adminToken, student)
       .expect(200);
+  });
+
+  it('persists a complete GHQ-28 and never inserts invalid, inactive or stale submissions', async () => {
+    const studentToken = await login();
+    const adminToken = await login(admin);
+    const bearer = { type: 'bearer' } as const;
+    const agent = request(server);
+    const tests = await agent
+      .get('/api/tests')
+      .auth(adminToken, bearer)
+      .expect(200);
+    const list = tests.body as Array<{ id: number; tipo: string }>;
+    const ghq = list.find((item) => item.tipo === 'GHQ28');
+    const chaside = list.find((item) => item.tipo === 'CHASIDE');
+    if (!ghq || !chaside) throw new Error('Expected both seeded instruments');
+    const assign = (testId: number) =>
+      agent
+        .post('/api/grupos/assignments')
+        .auth(adminToken, bearer)
+        .send({ testId, estudianteIds: [user.id] })
+        .expect(201);
+    await assign(ghq.id);
+    await assign(chaside.id);
+    const before = await agent
+      .get('/api/resultados')
+      .auth(adminToken, bearer)
+      .expect(200);
+    const { total } = before.body as { total: number };
+    const others = await agent
+      .get(`/api/tests/${chaside.id}/preguntas`)
+      .auth(studentToken, bearer)
+      .expect(200);
+    const [foreign] = others.body as Pregunta[];
+    const snapshot = await agent
+      .get(`/api/tests/${ghq.id}/preguntas`)
+      .auth(studentToken, bearer)
+      .expect(200);
+    const questions = snapshot.body as Pregunta[];
+    const [first] = questions;
+    const payload = {
+      testId: ghq.id,
+      versionCatalogo: String(snapshot.headers['x-catalog-version']),
+      respuestas: Object.fromEntries(
+        questions.map((question) => [question.id, question.opciones[3]]),
+      ),
+    };
+    const submit = (body: object) =>
+      agent.post('/api/resultados').auth(studentToken, bearer).send(body);
+    await submit({ ...payload, respuestas: {} }).expect(400);
+    await submit({
+      ...payload,
+      respuestas: { ...payload.respuestas, [foreign.id]: foreign.opciones[0] },
+    }).expect(400);
+    await submit({
+      ...payload,
+      respuestas: { ...payload.respuestas, [first.id]: 3 },
+    }).expect(400);
+
+    await agent
+      .patch(`/api/tests/${ghq.id}/toggle`)
+      .auth(adminToken, bearer)
+      .expect(200);
+    await agent
+      .get(`/api/tests/${ghq.id}/preguntas`)
+      .auth(studentToken, bearer)
+      .expect(403);
+    await submit(payload).expect(403);
+    await agent
+      .patch(`/api/tests/${ghq.id}/toggle`)
+      .auth(adminToken, bearer)
+      .expect(200);
+
+    const updateQuestion = (texto: string) =>
+      agent
+        .patch(`/api/preguntas/${first.id}`)
+        .auth(adminToken, bearer)
+        .send({ texto })
+        .expect(200);
+    await updateQuestion(first.texto + ' (edición de prueba)');
+    await submit(payload).expect(409);
+    const rejected = await agent
+      .get('/api/resultados')
+      .auth(adminToken, bearer)
+      .expect(200);
+    expect(rejected.body).toMatchObject({ total });
+
+    const current = await agent
+      .get(`/api/tests/${ghq.id}/preguntas`)
+      .auth(studentToken, bearer)
+      .expect(200);
+    await submit({
+      ...payload,
+      versionCatalogo: String(current.headers['x-catalog-version']),
+    }).expect(201);
+    const after = await agent
+      .get('/api/resultados?tipo=GHQ28')
+      .auth(adminToken, bearer)
+      .expect(200);
+    expect(after.body).toMatchObject({
+      total: 1,
+      data: [
+        {
+          tipo: 'GHQ28',
+          respuestas: payload.respuestas,
+          perfilVocacional: {
+            psicosomaticos: 7,
+            ansiedad: 7,
+            disfuncionSocial: 7,
+            depresion: 7,
+            total: 28,
+          },
+        },
+      ],
+    });
   });
 });

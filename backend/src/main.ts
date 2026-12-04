@@ -10,6 +10,7 @@ async function bootstrap() {
   const corsOrigin = process.env.CORS_ORIGIN ?? 'http://localhost:5173';
   app.enableCors({
     origin: corsOrigin.split(',').map((o) => o.trim()),
+    exposedHeaders: ['X-Catalog-Version'],
   });
 
   app.use((_request: Request, response: Response, next: NextFunction) => {

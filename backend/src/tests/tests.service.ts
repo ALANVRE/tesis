@@ -7,8 +7,8 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
-import * as fs from 'fs';
-import * as path from 'path';
+import chasideQuestions from '../resultados/data/chaside_questions.json';
+import ghqQuestions from '../resultados/data/ghq28_questions.json';
 import { Test } from './entities/test.entity';
 import { CreateTestDto } from './dto/create-test.dto';
 import { UpdateTestDto } from './dto/update-test.dto';
@@ -62,69 +62,43 @@ export class TestsService implements OnModuleInit {
 
     for (const testData of testsBase) {
       try {
-        const existente = await this.testsRepository.findOne({
+        const existing = await this.testsRepository.findOne({
           where: { nombre: testData.nombre },
         });
-        let test: Test;
-        if (existente) {
-          test = await this.testsRepository.save({ ...existente, ...testData });
-        } else {
-          test = await this.testsRepository.save(testData);
-        }
-        this.logger.log(`Test "${test.nombre}" verificado (id=${test.id})`);
-
-        try {
-          const count = await this.preguntasRepository.count({ where: { testId: test.id } });
-          if (count === 0) {
-            await this.seedPreguntas(test.id, testData.tipo);
-          } else {
-            this.logger.log(`Test "${test.nombre}" ya tiene ${count} preguntas en BD`);
-          }
-        } catch (err: unknown) {
-          const msg = err instanceof Error ? err.message : String(err);
-          this.logger.error(`Error al verificar/sembrar preguntas para "${test.nombre}": ${msg}`);
-          this.logger.warn('La app continuará sin preguntas en BD. Los estudiantes podrían no ver tests.');
+        const test = existing ?? (await this.testsRepository.save(testData));
+        if (
+          test.tipo === testData.tipo &&
+          (await this.countPreguntas(test.id)) === 0
+        ) {
+          await this.seedPreguntas(
+            test.id,
+            testData.tipo === 'CHASIDE' ? chasideQuestions : ghqQuestions,
+          );
         }
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : String(err);
-        this.logger.error(`Error al crear/actualizar test "${testData.nombre}": ${msg}`);
+        this.logger.error(
+          `Error al crear/actualizar test "${testData.nombre}": ${msg}`,
+        );
       }
     }
   }
 
-  private async seedPreguntas(testId: number, tipo: string) {
-    const srcDir = path.resolve(__dirname, '../../src/resultados/data');
-    const jsonFile = tipo === 'CHASIDE' ? 'chaside_questions.json' : 'ghq28_questions.json';
-    const filePath = path.join(srcDir, jsonFile);
-
-    this.logger.log(`Buscando JSON en: ${filePath}`);
-    this.logger.log(`__dirname = ${__dirname}`);
-    this.logger.log(`¿Existe archivo? ${fs.existsSync(filePath)}`);
-
-    if (!fs.existsSync(filePath)) {
-      this.logger.error(`Archivo JSON no encontrado: ${filePath}`);
-      return;
-    }
-
-    const raw = fs.readFileSync(filePath, 'utf-8');
-    const data = JSON.parse(raw) as Array<{
-      id: number; texto: string; opciones: string[]; area: string; tipo: string;
-    }>;
-
-    this.logger.log(`Leyendo ${data.length} preguntas desde ${jsonFile}`);
-
-    const entities = data.map((p, i) =>
+  private async seedPreguntas(
+    testId: number,
+    questions: Array<Pick<Pregunta, 'texto' | 'opciones' | 'area' | 'tipo'>>,
+  ) {
+    const entities = questions.map(({ texto, opciones, area, tipo }, index) =>
       this.preguntasRepository.create({
         testId,
-        texto: p.texto,
-        opciones: p.opciones,
-        area: p.area,
-        tipo: p.tipo,
-        orden: i + 1,
+        texto,
+        opciones,
+        area,
+        tipo,
+        orden: index + 1,
       }),
     );
     await this.preguntasRepository.save(entities);
-    this.logger.log(`Seed ${tipo}: ${entities.length} preguntas insertadas para test ${testId}`);
   }
 
   create(createTestDto: CreateTestDto) {

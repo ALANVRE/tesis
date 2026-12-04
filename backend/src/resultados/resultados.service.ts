@@ -1,4 +1,8 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import {
   Repository,
@@ -10,6 +14,11 @@ import {
 import { Resultado } from './entities/resultado.entity';
 import { CreateResultadoDto } from './dto/create-resultado.dto';
 import { Pregunta } from '../preguntas/entities/pregunta.entity';
+import {
+  calculateResult,
+  EvaluationError,
+  prepareCatalog,
+} from './evaluation-engine';
 
 interface PaginatedQuery {
   page?: number;
@@ -29,16 +38,6 @@ export class ResultadosService {
     private preguntasRepository: Repository<Pregunta>,
   ) {}
 
-  private readonly AREAS_CHASIDE: Record<string, string> = {
-    C: 'Administrativas y Contables',
-    H: 'Humanísticas y Sociales',
-    A: 'Artísticas',
-    S: 'Medicina y Ciencias de la Salud',
-    I: 'Ingenierías y Computación',
-    D: 'Defensa y Seguridad',
-    E: 'Ciencias Exactas y Agrarias',
-  };
-
   async create(
     createResultadoDto: CreateResultadoDto & {
       estudiante: string;
@@ -50,32 +49,23 @@ export class ResultadosService {
       where: { testId: createResultadoDto.testId },
     });
 
-    const optionsById = new Map(
-      preguntas.map((question) => [String(question.id), question.opciones]),
-    );
-    for (const [id, answer] of Object.entries(createResultadoDto.respuestas)) {
-      if (
-        typeof answer !== 'string' ||
-        !optionsById.get(id)?.includes(answer)
-      ) {
-        throw new BadRequestException(
-          'Respuesta inválida para esta evaluación',
-        );
-      }
-    }
-
-    let perfilCalculado: unknown = null;
-
-    if (createResultadoDto.tipo === 'GHQ28') {
-      perfilCalculado = this.calcularGHQ28(
-        createResultadoDto.respuestas,
+    let perfilCalculado: ReturnType<typeof calculateResult>;
+    try {
+      const catalog = prepareCatalog(
+        createResultadoDto.testId,
+        createResultadoDto.tipo,
         preguntas,
       );
-    } else {
-      perfilCalculado = this.calcularCHASIDE(
+      perfilCalculado = calculateResult(
+        catalog,
+        createResultadoDto.versionCatalogo,
         createResultadoDto.respuestas,
-        preguntas,
       );
+    } catch (error) {
+      if (!(error instanceof EvaluationError)) throw error;
+      if (error.kind === 'answers')
+        throw new BadRequestException(error.message);
+      throw new ConflictException(error.message);
     }
 
     const nuevoResultado = this.resultadosRepository.create({
@@ -84,7 +74,7 @@ export class ResultadosService {
       testNombre: createResultadoDto.testNombre,
       respuestas: createResultadoDto.respuestas,
       perfilVocacional: perfilCalculado,
-      tipo: createResultadoDto.tipo ?? 'CHASIDE',
+      tipo: createResultadoDto.tipo,
     });
 
     return this.resultadosRepository.save(nuevoResultado);
@@ -131,78 +121,6 @@ export class ResultadosService {
       page,
       limit,
       totalPages: Math.ceil(total / limit),
-    };
-  }
-
-  private calcularCHASIDE(respuestas: Record<string, string>, preguntas: Pregunta[]) {
-    const puntuaciones: Record<
-      string,
-      { intereses: number; aptitudes: number }
-    > = {
-      C: { intereses: 0, aptitudes: 0 },
-      H: { intereses: 0, aptitudes: 0 },
-      A: { intereses: 0, aptitudes: 0 },
-      S: { intereses: 0, aptitudes: 0 },
-      I: { intereses: 0, aptitudes: 0 },
-      D: { intereses: 0, aptitudes: 0 },
-      E: { intereses: 0, aptitudes: 0 },
-    };
-
-    for (const [idPregunta, respuesta] of Object.entries(respuestas)) {
-      if (respuesta === 'Sí') {
-        const pregunta = preguntas.find((p) => p.id === Number(idPregunta));
-        if (pregunta) {
-          if (pregunta.tipo === 'Interes') {
-            puntuaciones[pregunta.area].intereses += 1;
-          } else if (pregunta.tipo === 'Aptitud') {
-            puntuaciones[pregunta.area].aptitudes += 1;
-          }
-        }
-      }
-    }
-
-    const perfilOrdenado = Object.keys(puntuaciones).map((area) => {
-      const intereses = puntuaciones[area].intereses;
-      const aptitudes = puntuaciones[area].aptitudes;
-      return {
-        letra: area,
-        areaNombre: this.AREAS_CHASIDE[area],
-        puntosInteres: intereses,
-        puntosAptitud: aptitudes,
-        puntuacionTotal: intereses + aptitudes,
-      };
-    });
-
-    perfilOrdenado.sort((a, b) => b.puntuacionTotal - a.puntuacionTotal);
-    return perfilOrdenado;
-  }
-
-  private calcularGHQ28(respuestas: Record<string, string>, preguntas: Pregunta[]) {
-    const puntuaciones: Record<string, number> = {
-      psicosomaticos: 0,
-      ansiedad: 0,
-      disfuncion_social: 0,
-      depresion: 0,
-    };
-
-    for (const [idPregunta, respuesta] of Object.entries(respuestas)) {
-      const pregunta = preguntas.find((p) => p.id === Number(idPregunta));
-      if (pregunta) {
-        const idx = pregunta.opciones.indexOf(respuesta);
-        if (idx >= 2) {
-          puntuaciones[pregunta.area] += 1;
-        }
-      }
-    }
-
-    const total = Object.values(puntuaciones).reduce((a, b) => a + b, 0);
-
-    return {
-      psicosomaticos: puntuaciones.psicosomaticos,
-      ansiedad: puntuaciones.ansiedad,
-      disfuncionSocial: puntuaciones.disfuncion_social,
-      depresion: puntuaciones.depresion,
-      total,
     };
   }
 }

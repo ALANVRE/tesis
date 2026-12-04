@@ -12,7 +12,7 @@ interface TestContextType {
   agregarTest: (test: NuevoTest) => Promise<void>;
   editarTest: (id: number, test: Partial<Test>) => Promise<void>;
   eliminarTest: (id: number) => Promise<void>;
-  finalizarEvaluacion: (id: number, respuestas: Record<number, string>) => Promise<void>;
+  finalizarEvaluacion: (id: number, versionCatalogo: string, respuestas: Record<number, string>) => Promise<void>;
 }
 
 const TestContext = createContext<TestContextType | undefined>(undefined);
@@ -59,8 +59,11 @@ export const TestProvider = ({ children, role }: { children: ReactNode; role: 'a
     setTests(prev => prev.filter(t => t.id !== id));
   };
 
-  const finalizarEvaluacion = async (id: number, respuestas: Record<number, string>) => {
-    await api.post('/resultados', { testId: id, respuestas });
+  const finalizarEvaluacion = async (id: number, versionCatalogo: string, respuestas: Record<number, string>) => {
+    const { data } = await api.post<{ id: number }>('/resultados', { testId: id, versionCatalogo, respuestas });
+    if (!Number.isSafeInteger(data?.id) || data.id < 1) {
+      throw new Error('El servidor no confirmó el guardado');
+    }
   };
 
   return (

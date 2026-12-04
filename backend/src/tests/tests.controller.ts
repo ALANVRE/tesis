@@ -1,5 +1,7 @@
 import {
   Controller,
+  ConflictException,
+  Res,
   Get,
   Post,
   Body,
@@ -14,6 +16,11 @@ import { UpdateTestDto } from './dto/update-test.dto';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { User } from '../auth/entities/user.entity';
+import type { Response } from 'express';
+import {
+  EvaluationError,
+  prepareCatalog,
+} from '../resultados/evaluation-engine';
 
 @Controller('tests')
 export class TestsController {
@@ -35,10 +42,20 @@ export class TestsController {
   async findPreguntas(
     @Param('id', ParseIntPipe) id: number,
     @CurrentUser() user: User,
+    @Res({ passthrough: true }) response: Response,
   ) {
-    if (user.rol === 'student')
-      await this.testsService.assertStudentAccess(id, user);
-    return this.testsService.findPreguntas(id);
+    if (user.rol === 'admin') return this.testsService.findPreguntas(id);
+
+    const test = await this.testsService.assertStudentAccess(id, user);
+    const questions = await this.testsService.findPreguntas(id);
+    try {
+      const catalog = prepareCatalog(id, test.tipo, questions);
+      response.setHeader('X-Catalog-Version', catalog.version);
+    } catch (error) {
+      if (!(error instanceof EvaluationError)) throw error;
+      throw new ConflictException(error.message);
+    }
+    return questions;
   }
 
   @Get(':id')
