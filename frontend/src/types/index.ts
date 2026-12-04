@@ -58,7 +58,7 @@ export interface PreguntaAdmin extends Pregunta {
 
 export interface LoginResponse {
   token: string;
-  usuario?: {
+  usuario: {
     id: number;
     nombre: string;
     email: string;

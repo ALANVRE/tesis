@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
-import api from '../services/api';
+import api, { permissionError } from '../services/api';
 import { AdminLayout } from '../components/AdminLayout';
 import type { ResultadoData, Perfil, GHQ28Result, ResultadosResponse } from '../types';
 import { MAX_PUNTUACION_PERFIL, UMBRAL_GHQ28 } from '../types';
@@ -152,6 +152,7 @@ export const Resultados = () => {
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [cargando, setCargando] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [busqueda, setBusqueda] = useState('');
   const [vista, setVista] = useState<VistaType>('cards');
   const [filtroTipo, setFiltroTipo] = useState<FiltroTipo>('todos');
@@ -179,6 +180,7 @@ export const Resultados = () => {
     api.get<ResultadosResponse>('/resultados', { params })
       .then(res => {
         if (fetchId === fetchIdRef.current) {
+          setLoadError('');
           setResultados(res.data.data);
           setTotal(res.data.total);
           setTotalPages(res.data.totalPages);
@@ -186,7 +188,10 @@ export const Resultados = () => {
       })
       .catch(error => {
         if (fetchId === fetchIdRef.current) {
-          console.error("Error al cargar resultados:", error);
+          setLoadError(permissionError(error, 'No se pudieron cargar los resultados.'));
+          setResultados([]);
+          setTotal(0);
+          setTotalPages(0);
         }
       })
       .finally(() => {
@@ -468,7 +473,9 @@ export const Resultados = () => {
         </>
       )}
 
-      {cargando ? (
+      {loadError && !cargando ? (
+        <p role="alert">{loadError}</p>
+      ) : cargando ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {[1, 2, 3, 4].map((i) => <ResultadoSkeleton key={i} />)}
         </div>

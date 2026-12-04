@@ -5,78 +5,66 @@ import type { Test, NuevoTest } from '../types';
 
 interface TestContextType {
   tests: Test[];
+  loading: boolean;
+  loadError: boolean;
   getTestById: (id: number) => Test | undefined;
-  toggleTest: (id: number) => void;
+  toggleTest: (id: number) => Promise<void>;
   agregarTest: (test: NuevoTest) => Promise<void>;
   editarTest: (id: number, test: Partial<Test>) => Promise<void>;
   eliminarTest: (id: number) => Promise<void>;
-  finalizarEvaluacion: (id: number, nombreTest: string, tipo: string, respuestas: Record<number, string>) => Promise<void>;
+  finalizarEvaluacion: (id: number, respuestas: Record<number, string>) => Promise<void>;
 }
 
 const TestContext = createContext<TestContextType | undefined>(undefined);
 
-export const TestProvider = ({ children }: { children: ReactNode }) => {
+export const TestProvider = ({ children, role }: { children: ReactNode; role: 'admin' | 'student' }) => {
   const [tests, setTests] = useState<Test[]>([]);
 
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+
   useEffect(() => {
-    api.get('/tests')
+    const controller = new AbortController();
+    const endpoint = role === 'admin' ? '/tests' : '/tests/available';
+    void api.get<Test[]>(endpoint, { signal: controller.signal })
       .then(res => setTests(res.data))
-      .catch(err => console.error("Error cargando tests:", err));
-  }, []);
+      .catch(() => {
+        if (!controller.signal.aborted) setLoadError(true);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [role]);
 
   const getTestById = (id: number) => tests.find(t => t.id === id);
 
   const toggleTest = async (id: number) => {
-    try {
-      await api.patch(`/tests/${id}/toggle`);
-      setTests(prev => prev.map(t => t.id === id ? { ...t, activo: !t.activo } : t));
-    } catch (err) {
-      console.error("Error al actualizar estado:", err);
-    }
+    await api.patch(`/tests/${id}/toggle`);
+    setTests(prev => prev.map(t => t.id === id ? { ...t, activo: !t.activo } : t));
   };
 
   const agregarTest = async (nuevoTest: NuevoTest) => {
-    try {
-      const res = await api.post('/tests', nuevoTest);
-      setTests(prev => [...prev, { ...res.data, tipo: nuevoTest.tipo ?? 'CHASIDE' }]);
-    } catch (err) {
-      console.error("Error al crear test:", err);
-    }
+    const res = await api.post('/tests', nuevoTest);
+    setTests(prev => [...prev, { ...res.data, tipo: nuevoTest.tipo ?? 'CHASIDE' }]);
   };
 
   const editarTest = async (id: number, datosActualizados: Partial<Test>) => {
-    try {
-      await api.patch(`/tests/${id}`, datosActualizados);
-      setTests(prev => prev.map(t => t.id === id ? { ...t, ...datosActualizados } : t));
-    } catch (err) {
-      console.error("Error al editar test:", err);
-    }
+    await api.patch(`/tests/${id}`, datosActualizados);
+    setTests(prev => prev.map(t => t.id === id ? { ...t, ...datosActualizados } : t));
   };
 
   const eliminarTest = async (id: number) => {
-    try {
-      await api.delete(`/tests/${id}`);
-      setTests(prev => prev.filter(t => t.id !== id));
-    } catch (err) {
-      console.error("Error al eliminar test:", err);
-    }
+    await api.delete(`/tests/${id}`);
+    setTests(prev => prev.filter(t => t.id !== id));
   };
 
-  const finalizarEvaluacion = async (id: number, nombreTest: string, tipo: string, respuestas: Record<number, string>) => {
-    try {
-      await api.post('/resultados', {
-        testId: id,
-        testNombre: nombreTest,
-        tipo,
-        respuestas,
-      });
-    } catch (err) {
-      console.error("Error al finalizar evaluación:", err);
-    }
+  const finalizarEvaluacion = async (id: number, respuestas: Record<number, string>) => {
+    await api.post('/resultados', { testId: id, respuestas });
   };
 
   return (
-    <TestContext.Provider value={{ tests, getTestById, toggleTest, agregarTest, editarTest, eliminarTest, finalizarEvaluacion }}>
+    <TestContext.Provider value={{ tests, loading, loadError, getTestById, toggleTest, agregarTest, editarTest, eliminarTest, finalizarEvaluacion }}>
       {children}
     </TestContext.Provider>
   );

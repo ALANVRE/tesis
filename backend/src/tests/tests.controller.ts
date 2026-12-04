@@ -6,59 +6,72 @@ import {
   Patch,
   Param,
   Delete,
-  Query,
+  ParseIntPipe,
 } from '@nestjs/common';
 import { TestsService } from './tests.service';
 import { CreateTestDto } from './dto/create-test.dto';
 import { UpdateTestDto } from './dto/update-test.dto';
-import { Public } from '../auth/decorators/public.decorator';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { User } from '../auth/entities/user.entity';
 
 @Controller('tests')
 export class TestsController {
   constructor(private readonly testsService: TestsService) {}
 
-  @Public()
+  @Roles(['admin'])
   @Get()
   findAll() {
     return this.testsService.findAll();
   }
 
-  @Public()
+  @Roles(['student'])
   @Get('available')
-  findAvailable(@Query('studentId') studentId?: string) {
-    return this.testsService.findAvailable(studentId ? +studentId : undefined);
+  findAvailable(@CurrentUser() user: User) {
+    return this.testsService.findAvailable(user);
   }
 
-  @Public()
   @Get(':id/preguntas')
-  findPreguntas(@Param('id') id: string) {
-    return this.testsService.findPreguntas(+id);
+  async findPreguntas(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: User,
+  ) {
+    if (user.rol === 'student')
+      await this.testsService.assertStudentAccess(id, user);
+    return this.testsService.findPreguntas(id);
   }
 
-  @Public()
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.testsService.findOne(+id);
+  findOne(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: User) {
+    return user.rol === 'student'
+      ? this.testsService.assertStudentAccess(id, user)
+      : this.testsService.findOne(id);
   }
 
+  @Roles(['admin'])
   @Post()
   create(@Body() createTestDto: CreateTestDto) {
     return this.testsService.create(createTestDto);
   }
 
+  @Roles(['admin'])
   @Patch(':id')
-  update(@Param('id') id: string, @Body() updateTestDto: UpdateTestDto) {
-    return this.testsService.update(+id, updateTestDto);
+  update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() updateTestDto: UpdateTestDto,
+  ) {
+    return this.testsService.update(id, updateTestDto);
   }
 
-  @Public()
+  @Roles(['admin'])
   @Patch(':id/toggle')
-  toggle(@Param('id') id: string) {
-    return this.testsService.toggleActivo(+id);
+  toggle(@Param('id', ParseIntPipe) id: number) {
+    return this.testsService.toggleActivo(id);
   }
 
+  @Roles(['admin'])
   @Delete(':id')
-  remove(@Param('id') id: string) {
-    return this.testsService.remove(+id);
+  remove(@Param('id', ParseIntPipe) id: number) {
+    return this.testsService.remove(id);
   }
 }

@@ -11,6 +11,8 @@ import { hash } from 'bcrypt';
 import request from 'supertest';
 import type { Repository } from 'typeorm';
 import { User } from '../src/auth/entities/user.entity';
+import { JWT_SCOPE } from '../src/auth/auth.config';
+import { Pregunta } from '../src/preguntas/entities/pregunta.entity';
 
 const run = promisify(execFile);
 const postgresImage =
@@ -23,9 +25,14 @@ describe('AppController (e2e)', () => {
     email: 'integracion@example.test',
     password: randomBytes(16).toString('hex'),
   };
+  const admin = {
+    email: 'admin-integracion@example.test',
+    password: randomBytes(24).toString('hex'),
+  };
   let app: INestApplication<Server> | undefined;
   let moduleFixture: TestingModule | undefined;
   let server: Server;
+  let jwt: JwtService;
   let containerStarted = false;
   let user: User;
 
@@ -94,6 +101,9 @@ describe('AppController (e2e)', () => {
       DB_USER: database,
       DB_PASSWORD: dbPassword,
       DB_NAME: database,
+      INITIAL_ADMIN_EMAIL: admin.email,
+      INITIAL_ADMIN_PASSWORD: admin.password,
+      JWT_EXPIRES_IN: '1h',
       JWT_SECRET: randomBytes(32).toString('hex'),
     });
 
@@ -116,6 +126,7 @@ describe('AppController (e2e)', () => {
     );
     await app.init();
     server = app.getHttpServer();
+    jwt = app.get(JwtService);
 
     const users = app.get<Repository<User>>(getRepositoryToken(User));
     user = await users.save(
@@ -149,7 +160,7 @@ describe('AppController (e2e)', () => {
   it('rejects a JWT signed with an invalid key', async () => {
     const token = new JwtService({
       secret: randomBytes(32).toString('hex'),
-    }).sign({ sub: user.id, email: user.email, rol: user.rol });
+    }).sign({ sub: user.id }, { ...JWT_SCOPE, expiresIn: 3600 });
 
     await request(server)
       .get('/api')
@@ -172,5 +183,225 @@ describe('AppController (e2e)', () => {
       .set('Authorization', 'Bearer ' + body.token)
       .expect(200)
       .expect('Hello World!');
+  });
+
+  async function login(account = credentials): Promise<string> {
+    const response = await request(server)
+      .post('/api/auth/login')
+      .send(account)
+      .expect(201);
+    return (response.body as { token: string }).token;
+  }
+
+  it('rejects incorrect credentials', async () => {
+    await request(server)
+      .post('/api/auth/login')
+      .send({ ...credentials, password: randomBytes(24).toString('hex') })
+      .expect(401);
+  });
+
+  it('rejects expired, legacy and incomplete tokens signed with the current key', async () => {
+    const signer = new JwtService({ secret: process.env.JWT_SECRET });
+    const tokens = [
+      jwt.sign({ sub: user.id }, { expiresIn: -60 }),
+      signer.sign({ sub: user.id }, { expiresIn: 3600 }),
+      jwt.sign({ sub: -1 }),
+      signer.sign({ sub: user.id }, JWT_SCOPE),
+    ];
+    for (const token of tokens) {
+      await request(server)
+        .get('/api/auth/me')
+        .auth(token, { type: 'bearer' })
+        .expect(401);
+    }
+  });
+
+  it('allows the initial administrator to manage questionnaires', async () => {
+    const token = await login(admin);
+    const response = await request(server)
+      .get('/api/auth/me')
+      .auth(token, { type: 'bearer' })
+      .expect(200);
+    expect(response.body).toMatchObject({ email: admin.email, rol: 'admin' });
+    expect(response.body).not.toHaveProperty('password');
+    const tests = await request(server)
+      .get('/api/tests')
+      .auth(token, { type: 'bearer' })
+      .expect(200);
+    const [test] = tests.body as Array<{ id: number; activo: boolean }>;
+    await request(server)
+      .patch(`/api/tests/${test.id}`)
+      .auth(token, { type: 'bearer' })
+      .send({ activo: test.activo })
+      .expect(200);
+  });
+
+  it('rejects administrative actions by students', async () => {
+    const token = await login();
+    const agent = request(server);
+    await agent.post('/api/tests').auth(token, { type: 'bearer' }).expect(403);
+    await agent
+      .patch('/api/tests/1/toggle')
+      .auth(token, { type: 'bearer' })
+      .expect(403);
+    await agent
+      .delete('/api/tests/1')
+      .auth(token, { type: 'bearer' })
+      .expect(403);
+    await agent
+      .patch('/api/preguntas/1')
+      .auth(token, { type: 'bearer' })
+      .expect(403);
+    await agent
+      .post('/api/grupos/assignments')
+      .auth(token, { type: 'bearer' })
+      .expect(403);
+    await agent
+      .patch(`/api/auth/students/${user.id}/grupo`)
+      .auth(token, { type: 'bearer' })
+      .expect(403);
+    await agent
+      .get('/api/resultados')
+      .auth(token, { type: 'bearer' })
+      .expect(403);
+  });
+
+  it('uses the current database role even with a signed administrative claim', async () => {
+    const token = jwt.sign({ sub: user.id, rol: 'admin' });
+    await request(server)
+      .get('/api/tests')
+      .auth(token, { type: 'bearer' })
+      .expect(403);
+  });
+
+  it('rejects both known identities and client-controlled attributes at the old SSO endpoint', async () => {
+    for (const email of [admin.email, user.email]) {
+      const response = await request(server)
+        .post('/api/auth/sso')
+        .send({ email, rol: 'admin', grupoId: 1 })
+        .expect(503);
+      expect(response.body).not.toHaveProperty('token');
+    }
+  });
+
+  it('requires authentication for tests, groups and psychological results', async () => {
+    const agent = request(server);
+    for (const path of [
+      '/tests',
+      '/tests/available',
+      '/tests/1/preguntas',
+      '/preguntas',
+      '/grupos',
+      '/resultados',
+    ]) {
+      await agent.get('/api' + path).expect(401);
+    }
+    await agent.post('/api/resultados').send({}).expect(401);
+  });
+
+  it('rejects malformed credentials and client-supplied roles', async () => {
+    await request(server)
+      .post('/api/auth/login')
+      .send({ ...credentials, email: 'invalid' })
+      .expect(400);
+    await request(server)
+      .post('/api/auth/login')
+      .send({ ...credentials, rol: 'admin' })
+      .expect(400);
+  });
+
+  it('enforces assignment, rejects forged metadata and stores the authenticated student name', async () => {
+    const studentToken = await login();
+    const adminToken = await login(admin);
+    const agent = request(server);
+    const student = { type: 'bearer' } as const;
+    await agent
+      .get('/api/tests/available')
+      .auth(studentToken, student)
+      .expect(200, []);
+    const available = await agent
+      .get('/api/tests')
+      .auth(adminToken, student)
+      .expect(200);
+    const [allowed, denied] = available.body as Array<{
+      id: number;
+      nombre: string;
+      tipo: string;
+    }>;
+    await agent
+      .post('/api/grupos/assignments')
+      .auth(adminToken, student)
+      .send({ testId: allowed.id, estudianteIds: [user.id] })
+      .expect(201);
+
+    const filtered = await agent
+      .get('/api/tests/available?studentId=999999')
+      .auth(studentToken, student)
+      .expect(200);
+    expect(filtered.body).toEqual([
+      expect.objectContaining({ id: allowed.id }),
+    ]);
+    await agent
+      .get(`/api/tests/${denied.id}`)
+      .auth(studentToken, student)
+      .expect(403);
+    await agent
+      .get(`/api/tests/${denied.id}/preguntas`)
+      .auth(studentToken, student)
+      .expect(403);
+    await agent
+      .post('/api/resultados')
+      .auth(studentToken, student)
+      .send({ testId: denied.id, respuestas: {} })
+      .expect(403);
+
+    const response = await agent
+      .get(`/api/tests/${allowed.id}/preguntas`)
+      .auth(studentToken, student)
+      .expect(200);
+    const [question] = response.body as Pregunta[];
+    await agent
+      .post('/api/resultados')
+      .auth(studentToken, student)
+      .send({
+        testId: allowed.id,
+        respuestas: { [question.id]: 'opción inexistente' },
+      })
+      .expect(400);
+    const answers = {
+      testId: allowed.id,
+      respuestas: { [question.id]: question.opciones[0] },
+    };
+    await agent
+      .post('/api/resultados')
+      .auth(studentToken, student)
+      .send({ ...answers, estudiante: 'Suplantado', tipo: 'GHQ28' })
+      .expect(400);
+
+    const saved = await agent
+      .post('/api/resultados')
+      .auth(studentToken, student)
+      .send(answers)
+      .expect(201);
+    const savedBody = saved.body as { id: number };
+    expect(Object.keys(savedBody)).toEqual(['id']);
+    expect(typeof savedBody.id).toBe('number');
+    const results = await agent
+      .get('/api/resultados')
+      .auth(adminToken, student)
+      .expect(200);
+    expect(results.body).toMatchObject({
+      data: [
+        expect.objectContaining({
+          estudiante: user.nombre,
+          testNombre: allowed.nombre,
+          tipo: allowed.tipo,
+        }),
+      ],
+    });
+    await agent
+      .delete(`/api/grupos/assignments/test/${allowed.id}`)
+      .auth(adminToken, student)
+      .expect(200);
   });
 });

@@ -1,3 +1,4 @@
+import { TestsService } from '../tests/tests.service';
 import { Test } from '@nestjs/testing';
 import { ResultadosController } from './resultados.controller';
 import { ResultadosService } from './resultados.service';
@@ -10,7 +11,10 @@ describe('ResultadosController', () => {
     jest.resetAllMocks();
     const module = await Test.createTestingModule({
       controllers: [ResultadosController],
-      providers: [{ provide: ResultadosService, useValue: service }],
+      providers: [
+        { provide: ResultadosService, useValue: service },
+        { provide: TestsService, useValue: {} },
+      ],
     }).compile();
 
     controller = module.get(ResultadosController);

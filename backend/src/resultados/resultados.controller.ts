@@ -1,19 +1,32 @@
 import { Controller, Get, Post, Body, Query } from '@nestjs/common';
 import { ResultadosService } from './resultados.service';
 import { CreateResultadoDto } from './dto/create-resultado.dto';
-import { Public } from '../auth/decorators/public.decorator';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { User } from '../auth/entities/user.entity';
+import { TestsService } from '../tests/tests.service';
 
 @Controller('resultados')
 export class ResultadosController {
-  constructor(private readonly resultadosService: ResultadosService) {}
+  constructor(
+    private readonly resultadosService: ResultadosService,
+    private readonly testsService: TestsService,
+  ) {}
 
-  @Public()
+  @Roles(['student'])
   @Post()
-  create(@Body() createResultadoDto: CreateResultadoDto) {
-    return this.resultadosService.create(createResultadoDto);
+  async create(@Body() dto: CreateResultadoDto, @CurrentUser() user: User) {
+    const test = await this.testsService.assertStudentAccess(dto.testId, user);
+    const result = await this.resultadosService.create({
+      ...dto,
+      estudiante: user.nombre,
+      testNombre: test.nombre,
+      tipo: test.tipo,
+    });
+    return { id: result.id };
   }
 
-  @Public()
+  @Roles(['admin'])
   @Get()
   findAll(
     @Query('page') page?: string,

@@ -1,3 +1,4 @@
+import { clearSession } from '../services/session';
 import { useNavigate, useLocation } from 'react-router-dom';
 import type { ReactNode } from 'react';
 
@@ -33,8 +34,8 @@ export const AdminLayout = ({ children }: { children: ReactNode }) => {
   const location = useLocation();
 
   const handleLogout = () => {
-    localStorage.removeItem('token');
-    navigate('/');
+    clearSession();
+    navigate('/', { replace: true });
   };
 
   return (

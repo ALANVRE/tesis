@@ -1,42 +1,29 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import api from '../services/api';
+import { saveSession } from '../services/session';
 import type { LoginResponse } from '../types';
 
 export const Login = () => {
   const [activeTab, setActiveTab] = useState<'student' | 'admin'>('student');
-  const [adminEmail, setAdminEmail] = useState('');
-  const [adminPassword, setAdminPassword] = useState('');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
 
   const navigate = useNavigate();
 
-  const handleStudentLogin = async () => {
-    setIsLoading(true);
-    setError('');
-    try {
-      const res = await api.post<LoginResponse>('/auth/sso', {});
-      localStorage.setItem('token', res.data.token);
-      navigate('/test');
-    } catch {
-      setError('No se pudo iniciar sesión como estudiante. Verifica que el servidor esté activo.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleAdminLogin = async (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
     setError('');
     try {
       const res = await api.post<LoginResponse>('/auth/login', {
-        email: adminEmail,
-        password: adminPassword,
+        email,
+        password,
       });
-      localStorage.setItem('token', res.data.token);
-      navigate('/dashboard');
+      saveSession(res.data.token);
+      navigate(res.data.usuario.rol === 'admin' ? '/dashboard' : '/test', { replace: true });
     } catch {
       setError('Credenciales inválidas o el servidor no está disponible.');
     } finally {
@@ -106,35 +93,10 @@ export const Login = () => {
             </div>
           )}
 
-          {activeTab === 'student' ? (
-            <div className="space-y-6">
-              <p className="text-sm text-center text-gray-500">
-                Accede a tus evaluaciones utilizando tu correo institucional.
-              </p>
-              <button
-                onClick={handleStudentLogin}
-                disabled={isLoading}
-                className="w-full flex items-center justify-center gap-3 bg-gradient-to-r from-blue-600 to-blue-700 hover:from-blue-700 hover:to-blue-800 text-white font-semibold py-3.5 px-4 rounded-xl transition-all duration-200 shadow-lg hover:shadow-xl disabled:opacity-60"
-                aria-label="Ingresar con correo institucional"
-              >
-                {isLoading ? (
-                  <svg className="animate-spin h-5 w-5" viewBox="0 0 24 24">
-                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" fill="none" />
-                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z" />
-                  </svg>
-                ) : (
-                  <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z" />
-                  </svg>
-                )}
-                {isLoading ? 'Validando...' : 'Ingresar con Correo Institucional'}
-              </button>
-            </div>
-          ) : (
-            <form onSubmit={handleAdminLogin} className="space-y-5">
+            <form onSubmit={handleLogin} className="space-y-5">
               <div>
                 <label htmlFor="admin-email" className="block text-sm font-medium text-gray-700 mb-1.5">
-                  Correo Administrativo
+                  Correo {activeTab === 'admin' ? 'administrativo' : 'institucional'}
                 </label>
                 <div className="relative">
                   <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -143,11 +105,12 @@ export const Login = () => {
                   <input
                     id="admin-email"
                     type="email"
+                    autoComplete="username"
                     required
                     className="w-full pl-10 pr-4 py-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all bg-white"
                     placeholder="psicologia@uleam.edu.ec"
-                    value={adminEmail}
-                    onChange={(e) => setAdminEmail(e.target.value)}
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
                   />
                 </div>
               </div>
@@ -162,11 +125,12 @@ export const Login = () => {
                   <input
                     id="admin-password"
                     type="password"
+                    autoComplete="current-password"
                     required
                     className="w-full pl-10 pr-4 py-2.5 border border-gray-300 rounded-xl focus:ring-2 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all bg-white"
                     placeholder="••••••••"
-                    value={adminPassword}
-                    onChange={(e) => setAdminPassword(e.target.value)}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
                   />
                 </div>
               </div>
@@ -185,10 +149,9 @@ export const Login = () => {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
                   </svg>
                 )}
-                {isLoading ? 'Verificando...' : 'Acceder al Panel'}
+                {isLoading ? 'Verificando...' : 'Iniciar sesión'}
               </button>
             </form>
-          )}
         </div>
         <p className="text-center text-blue-200 text-xs mt-6">
           Universidad Laica Eloy Alfaro de Manabí &copy; {new Date().getFullYear()}

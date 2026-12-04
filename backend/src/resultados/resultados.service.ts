@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import {
   Repository,
@@ -22,8 +22,6 @@ interface PaginatedQuery {
 
 @Injectable()
 export class ResultadosService {
-  private readonly logger = new Logger(ResultadosService.name);
-
   constructor(
     @InjectRepository(Resultado)
     private resultadosRepository: Repository<Resultado>,
@@ -41,21 +39,47 @@ export class ResultadosService {
     E: 'Ciencias Exactas y Agrarias',
   };
 
-  async create(createResultadoDto: CreateResultadoDto) {
+  async create(
+    createResultadoDto: CreateResultadoDto & {
+      estudiante: string;
+      testNombre: string;
+      tipo: string;
+    },
+  ) {
     const preguntas = await this.preguntasRepository.find({
       where: { testId: createResultadoDto.testId },
     });
 
+    const optionsById = new Map(
+      preguntas.map((question) => [String(question.id), question.opciones]),
+    );
+    for (const [id, answer] of Object.entries(createResultadoDto.respuestas)) {
+      if (
+        typeof answer !== 'string' ||
+        !optionsById.get(id)?.includes(answer)
+      ) {
+        throw new BadRequestException(
+          'Respuesta inválida para esta evaluación',
+        );
+      }
+    }
+
     let perfilCalculado: unknown = null;
 
     if (createResultadoDto.tipo === 'GHQ28') {
-      perfilCalculado = this.calcularGHQ28(createResultadoDto.respuestas, preguntas);
+      perfilCalculado = this.calcularGHQ28(
+        createResultadoDto.respuestas,
+        preguntas,
+      );
     } else {
-      perfilCalculado = this.calcularCHASIDE(createResultadoDto.respuestas, preguntas);
+      perfilCalculado = this.calcularCHASIDE(
+        createResultadoDto.respuestas,
+        preguntas,
+      );
     }
 
     const nuevoResultado = this.resultadosRepository.create({
-      estudiante: createResultadoDto.estudiante ?? 'Estudiante',
+      estudiante: createResultadoDto.estudiante,
       testId: createResultadoDto.testId,
       testNombre: createResultadoDto.testNombre,
       respuestas: createResultadoDto.respuestas,

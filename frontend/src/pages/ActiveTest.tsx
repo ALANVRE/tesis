@@ -3,12 +3,10 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useTests } from '../context/TestContext';
 import { useToast } from '../components/Toast';
 import { CountdownTimer } from '../components/CountdownTimer';
-import api from '../services/api';
+import api, { permissionError } from '../services/api';
 import type { Pregunta } from '../types';
 
-const STORAGE_KEY = 'active-test-answers';
-
-export const ActiveTest = () => {
+const ActiveEvaluation = () => {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
   const { getTestById, finalizarEvaluacion } = useTests();
@@ -20,52 +18,28 @@ export const ActiveTest = () => {
   const [preguntas, setPreguntas] = useState<Pregunta[]>([]);
   const [cargandoPreguntas, setCargandoPreguntas] = useState(true);
   const [preguntaActual, setPreguntaActual] = useState(0);
-  const [respuestas, setRespuestas] = useState<Record<number, string>>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      return saved ? JSON.parse(saved) : {};
-    } catch {
-      return {};
-    }
-  });
+  const [respuestas, setRespuestas] = useState<Record<number, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showReview, setShowReview] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [tiempoAgotado, setTiempoAgotado] = useState(false);
-  const [mostrarInstrucciones, setMostrarInstrucciones] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      return !saved || Object.keys(JSON.parse(saved)).length === 0;
-    } catch {
-      return true;
-    }
-  });
+  const [mostrarInstrucciones, setMostrarInstrucciones] = useState(true);
+  const [errorPreguntas, setErrorPreguntas] = useState(false);
   const mainRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!id) return;
-    setCargandoPreguntas(true);
-    api.get<Pregunta[]>(`/tests/${id}/preguntas`)
+    const controller = new AbortController();
+    void api.get<Pregunta[]>(`/tests/${id}/preguntas`, { signal: controller.signal })
       .then(res => setPreguntas(res.data))
-      .catch(async () => {
-        try {
-          if (esGHQ28) {
-            const mod = await import('../data/ghq28_questions.json');
-            setPreguntas(mod.default as Pregunta[]);
-          } else {
-            const mod = await import('../data/chaside_questions.json');
-            setPreguntas(mod.default as Pregunta[]);
-          }
-        } catch {
-          setPreguntas([]);
-        }
+      .catch(() => {
+        if (!controller.signal.aborted) setErrorPreguntas(true);
       })
-      .finally(() => setCargandoPreguntas(false));
-  }, [id, esGHQ28]);
-
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(respuestas));
-  }, [respuestas]);
+      .finally(() => {
+        if (!controller.signal.aborted) setCargandoPreguntas(false);
+      });
+    return () => controller.abort();
+  }, [id]);
 
   const progreso = preguntas.length > 0 ? ((preguntaActual + 1) / preguntas.length) * 100 : 0;
   const pregunta = preguntas[preguntaActual];
@@ -132,14 +106,12 @@ export const ActiveTest = () => {
   const handleConfirmSubmit = async () => {
     setIsSubmitting(true);
     try {
-      const nombreTest = test?.nombre || 'Evaluación';
-      const tipo = test?.tipo || 'CHASIDE';
-      await finalizarEvaluacion(Number(id), nombreTest, tipo, respuestas);
-      localStorage.removeItem(STORAGE_KEY);
+      await finalizarEvaluacion(Number(id), respuestas);
       addToast('¡Test completado! Tus respuestas han sido enviadas.', 'success');
       navigate('/test');
-    } catch {
-      addToast('Error al enviar las respuestas. Intenta de nuevo.', 'error');
+    } catch (error) {
+      setTiempoAgotado(false);
+      addToast(permissionError(error, 'Error al enviar las respuestas. Intenta de nuevo.'), 'error');
     } finally {
       setIsSubmitting(false);
       setShowConfirm(false);
@@ -171,10 +143,14 @@ export const ActiveTest = () => {
             </svg>
           </div>
           <h1 className="text-2xl font-bold text-gray-800 mb-2">Tiempo agotado</h1>
-          <p className="text-gray-500">Tus respuestas fueron enviadas automáticamente.</p>
+          <p className="text-gray-500">Se está procesando el envío de tus respuestas.</p>
         </div>
       </div>
     );
+  }
+
+  if (errorPreguntas) {
+    return <p role="alert">No se pudo abrir esta evaluación. <a href="/test">Volver</a></p>;
   }
 
   if (cargandoPreguntas) {
@@ -542,4 +518,10 @@ export const ActiveTest = () => {
       </main>
     </div>
   );
+};
+
+
+export const ActiveTest = () => {
+  const { id } = useParams<{ id: string }>();
+  return <ActiveEvaluation key={id} />;
 };

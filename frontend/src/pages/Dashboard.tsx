@@ -1,3 +1,4 @@
+import { permissionError } from '../services/api';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTests } from '../context/TestContext';
@@ -13,7 +14,7 @@ const badgeTipo: Record<string, string> = {
 const initialForm = { nombre: '', descripcion: '', tiempo: '', preguntas: 0, tipo: 'CHASIDE', activo: true };
 
 export const Dashboard = () => {
-  const { tests, toggleTest, editarTest, agregarTest, eliminarTest } = useTests();
+  const { tests, loadError, toggleTest, editarTest, agregarTest, eliminarTest } = useTests();
   const { addToast } = useToast();
   const navigate = useNavigate();
   const [editando, setEditando] = useState<Test | null>(null);
@@ -26,7 +27,12 @@ export const Dashboard = () => {
   const ocultos = totalTests - activos;
 
   const handleToggle = async (id: number) => {
-    await toggleTest(id);
+    try {
+      await toggleTest(id);
+    } catch (error) {
+      addToast(permissionError(error, 'No se pudo cambiar el estado de la evaluación.'), 'error');
+      return;
+    }
     const test = tests.find((t) => t.id === id);
     if (test) {
       addToast(`Test ${test.activo ? 'ocultado' : 'publicado'}`, 'info');
@@ -43,7 +49,12 @@ export const Dashboard = () => {
       addToast('Completa todos los campos correctamente', 'warning');
       return;
     }
-    await agregarTest(form);
+    try {
+      await agregarTest(form);
+    } catch (error) {
+      addToast(permissionError(error, 'No se pudo crear la evaluación.'), 'error');
+      return;
+    }
     addToast('Test creado correctamente', 'success');
     setCreando(false);
   };
@@ -62,20 +73,31 @@ export const Dashboard = () => {
 
   const guardarEdicion = async () => {
     if (!editando) return;
-    await editarTest(editando.id, form);
+    try {
+      await editarTest(editando.id, form);
+    } catch (error) {
+      addToast(permissionError(error, 'No se pudo actualizar la evaluación.'), 'error');
+      return;
+    }
     addToast('Test actualizado correctamente', 'success');
     setEditando(null);
   };
 
   const confirmarEliminacion = async () => {
     if (!eliminando) return;
-    await eliminarTest(eliminando.id);
+    try {
+      await eliminarTest(eliminando.id);
+    } catch (error) {
+      addToast(permissionError(error, 'No se pudo eliminar la evaluación.'), 'error');
+      return;
+    }
     addToast(`Test "${eliminando.nombre}" eliminado`, 'info');
     setEliminando(null);
   };
 
   return (
     <AdminLayout>
+      {loadError && <p role="alert">No se pudieron cargar las evaluaciones.</p>}
       <div className="flex items-center justify-between mb-8">
         <div>
           <h1 className="text-3xl font-bold text-gray-800">Gestión de Evaluaciones</h1>

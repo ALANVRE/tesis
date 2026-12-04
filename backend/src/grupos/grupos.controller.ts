@@ -1,3 +1,4 @@
+import { Roles } from '../auth/decorators/roles.decorator';
 import {
   Controller,
   Get,
@@ -12,6 +13,7 @@ import { CreateGrupoDto } from './dto/create-grupo.dto';
 import { UpdateGrupoDto } from './dto/update-grupo.dto';
 import { AssignTestDto } from './dto/assign-test.dto';
 
+@Roles(['admin'])
 @Controller('grupos')
 export class GruposController {
   constructor(private readonly gruposService: GruposService) {}

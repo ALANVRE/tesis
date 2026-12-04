@@ -1,3 +1,4 @@
+import { Roles } from '../auth/decorators/roles.decorator';
 import {
   Controller,
   Get,
@@ -12,6 +13,7 @@ import { PreguntasService } from './preguntas.service';
 import { CreatePreguntaDto } from './dto/create-pregunta.dto';
 import { UpdatePreguntaDto } from './dto/update-pregunta.dto';
 
+@Roles(['admin'])
 @Controller('preguntas')
 export class PreguntasController {
   constructor(private readonly preguntasService: PreguntasService) {}

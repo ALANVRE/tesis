@@ -1,3 +1,4 @@
+import { clearSession } from '../services/session';
 import { useNavigate } from 'react-router-dom';
 import type { ReactNode } from 'react';
 
@@ -5,8 +6,8 @@ export const StudentLayout = ({ children }: { children: ReactNode }) => {
   const navigate = useNavigate();
 
   const handleLogout = () => {
-    localStorage.removeItem('token');
-    navigate('/');
+    clearSession();
+    navigate('/', { replace: true });
   };
 
   return (

@@ -1,4 +1,10 @@
-import { Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
+import {
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  OnModuleInit,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, In } from 'typeorm';
 import * as fs from 'fs';
@@ -19,8 +25,6 @@ export class TestsService implements OnModuleInit {
     private testsRepository: Repository<Test>,
     @InjectRepository(TestAssignment)
     private assignmentsRepository: Repository<TestAssignment>,
-    @InjectRepository(User)
-    private usersRepository: Repository<User>,
     @InjectRepository(Pregunta)
     private preguntasRepository: Repository<Pregunta>,
   ) {}
@@ -132,37 +136,30 @@ export class TestsService implements OnModuleInit {
     return this.testsRepository.find({ order: { id: 'ASC' } });
   }
 
-  async findAvailable(studentId?: number) {
-    if (!studentId) {
-      return this.testsRepository.find({ where: { activo: true }, order: { id: 'ASC' } });
-    }
-
-    const totalAssignments = await this.assignmentsRepository.count();
-    if (totalAssignments === 0) {
-      return this.testsRepository.find({ where: { activo: true }, order: { id: 'ASC' } });
-    }
-
-    const student = await this.usersRepository.findOne({ where: { id: studentId } });
-    if (!student) {
-      return this.testsRepository.find({ where: { activo: true }, order: { id: 'ASC' } });
-    }
-
+  async findAvailable(student: Pick<User, 'id' | 'grupoId'>) {
+    const order = { id: 'ASC' } as const;
     const assignments = await this.assignmentsRepository.find({
       where: [
-        { estudianteId: studentId },
+        { estudianteId: student.id },
         ...(student.grupoId ? [{ grupoId: student.grupoId }] : []),
       ],
     });
-
-    if (assignments.length === 0) {
-      return this.testsRepository.find({ where: { activo: true }, order: { id: 'ASC' } });
-    }
-
-    const testIds = [...new Set(assignments.map(a => a.testId))];
+    const testIds = [
+      ...new Set(assignments.map((assignment) => assignment.testId)),
+    ];
+    if (testIds.length === 0) return [];
     return this.testsRepository.find({
       where: { id: In(testIds), activo: true },
-      order: { id: 'ASC' },
+      order,
     });
+  }
+
+  async assertStudentAccess(id: number, student: Pick<User, 'id' | 'grupoId'>) {
+    const test = (await this.findAvailable(student)).find(
+      (item) => item.id === id,
+    );
+    if (!test) throw new ForbiddenException('Evaluación no disponible');
+    return test;
   }
 
   async findOne(id: number) {

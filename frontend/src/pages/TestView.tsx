@@ -1,9 +1,6 @@
-import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTests } from '../context/TestContext';
 import { StudentLayout } from '../components/StudentLayout';
-import api from '../services/api';
-import type { Test } from '../types';
 
 const areaColores: Record<string, string> = {
   C: 'border-l-blue-500',
@@ -22,35 +19,7 @@ const badgeTipo: Record<string, string> = {
 
 export const TestView = () => {
   const navigate = useNavigate();
-  const { tests } = useTests();
-  const [testsDisponibles, setTestsDisponibles] = useState<Test[]>([]);
-  const [cargando, setCargando] = useState(true);
-
-  useEffect(() => {
-    const cargarTestsDisponibles = async () => {
-      setCargando(true);
-      try {
-        const token = localStorage.getItem('token');
-        if (token) {
-          try {
-            const payload = JSON.parse(atob(token.split('.')[1]));
-            const studentId = payload.sub;
-            const res = await api.get<Test[]>(`/tests/available?studentId=${studentId}`);
-            setTestsDisponibles(res.data.filter(t => t.activo));
-          } catch {
-            setTestsDisponibles(tests.filter(t => t.activo));
-          }
-        } else {
-          setTestsDisponibles(tests.filter(t => t.activo));
-        }
-      } catch {
-        setTestsDisponibles(tests.filter(t => t.activo));
-      } finally {
-        setCargando(false);
-      }
-    };
-    cargarTestsDisponibles();
-  }, [tests]);
+  const { tests: testsDisponibles, loading: cargando, loadError } = useTests();
 
   const iniciarTest = (idTest: number) => {
     navigate(`/test/${idTest}`);
@@ -85,7 +54,9 @@ export const TestView = () => {
         </h2>
       </div>
 
-      {cargando ? (
+      {loadError ? (
+        <p role="alert">No se pudieron cargar tus evaluaciones.</p>
+      ) : cargando ? (
         <div className="bg-white rounded-2xl shadow-sm border border-gray-200 p-16 text-center">
           <div className="animate-spin h-8 w-8 border-4 border-blue-600 border-t-transparent rounded-full mx-auto mb-4" />
           <p className="text-gray-500">Cargando evaluaciones...</p>
