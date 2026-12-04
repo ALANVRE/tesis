@@ -1,4 +1,5 @@
 import {
+  ConflictException,
   ForbiddenException,
   Injectable,
   Logger,
@@ -6,7 +7,8 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In } from 'typeorm';
+import { Repository, In, QueryFailedError } from 'typeorm';
+import type { EntityManager } from 'typeorm';
 import chasideQuestions from '../resultados/data/chaside_questions.json';
 import ghqQuestions from '../resultados/data/ghq28_questions.json';
 import { Test } from './entities/test.entity';
@@ -110,13 +112,17 @@ export class TestsService implements OnModuleInit {
     return this.testsRepository.find({ order: { id: 'ASC' } });
   }
 
+  private assignmentRecipients(student: Pick<User, 'id' | 'grupoId'>) {
+    return [
+      { estudianteId: student.id },
+      ...(student.grupoId ? [{ grupoId: student.grupoId }] : []),
+    ];
+  }
+
   async findAvailable(student: Pick<User, 'id' | 'grupoId'>) {
     const order = { id: 'ASC' } as const;
     const assignments = await this.assignmentsRepository.find({
-      where: [
-        { estudianteId: student.id },
-        ...(student.grupoId ? [{ grupoId: student.grupoId }] : []),
-      ],
+      where: this.assignmentRecipients(student),
     });
     const testIds = [
       ...new Set(assignments.map((assignment) => assignment.testId)),
@@ -128,11 +134,41 @@ export class TestsService implements OnModuleInit {
     });
   }
 
-  async assertStudentAccess(id: number, student: Pick<User, 'id' | 'grupoId'>) {
-    const test = (await this.findAvailable(student)).find(
-      (item) => item.id === id,
-    );
-    if (!test) throw new ForbiddenException('Evaluación no disponible');
+  async assertStudentAccess(
+    id: number,
+    student: Pick<User, 'id' | 'grupoId'>,
+    manager?: EntityManager,
+  ) {
+    if (!manager) {
+      const test = (await this.findAvailable(student)).find(
+        (item) => item.id === id,
+      );
+      if (!test) throw new ForbiddenException('Evaluación no disponible');
+      return test;
+    }
+
+    // Keep the active test, the student's current group and a matching assignment stable until commit.
+    const lock = { mode: 'pessimistic_read' } as const;
+    const test = await manager.findOne(Test, {
+      where: { id, activo: true },
+      lock,
+    });
+    const owner = await manager.findOne(User, {
+      where: { id: student.id, rol: 'student' },
+      select: { id: true, grupoId: true },
+      lock,
+    });
+    if (!test || !owner)
+      throw new ForbiddenException('Evaluación no disponible');
+    const assignment = await manager.findOne(TestAssignment, {
+      where: this.assignmentRecipients(owner).map((recipient) => ({
+        testId: id,
+        ...recipient,
+      })),
+      order: { id: 'ASC' },
+      lock,
+    });
+    if (!assignment) throw new ForbiddenException('Evaluación no disponible');
     return test;
   }
 
@@ -152,7 +188,20 @@ export class TestsService implements OnModuleInit {
 
   async remove(id: number) {
     const test = await this.findOne(id);
-    return this.testsRepository.remove(test);
+    try {
+      return await this.testsRepository.remove(test);
+    } catch (error) {
+      if (
+        error instanceof QueryFailedError &&
+        (error.driverError as { constraint?: string }).constraint ===
+          'fk_evaluation_attempt_test'
+      ) {
+        throw new ConflictException(
+          'La evaluación tiene intentos registrados. Puedes desactivarla.',
+        );
+      }
+      throw error;
+    }
   }
 
   async toggleActivo(id: number) {

@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
@@ -9,10 +9,17 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { hash } from 'bcrypt';
 import request from 'supertest';
+import { DataSource } from 'typeorm';
 import type { Repository } from 'typeorm';
 import { User } from '../src/auth/entities/user.entity';
 import { JWT_SCOPE } from '../src/auth/auth.config';
+import { AllExceptionsFilter } from '../src/common/filters/http-exception.filter';
 import { Pregunta } from '../src/preguntas/entities/pregunta.entity';
+import { databaseOptions } from '../src/database/database-options';
+import { Baseline1760000000000 } from '../src/database/migrations/1760000000000-baseline';
+import { EvaluationAttempt } from '../src/resultados/entities/evaluation-attempt.entity';
+import { EvaluationCatalog } from '../src/resultados/entities/evaluation-catalog.entity';
+import { Resultado } from '../src/resultados/entities/resultado.entity';
 
 const run = promisify(execFile);
 const postgresImage =
@@ -33,6 +40,9 @@ describe('AppController (e2e)', () => {
   let moduleFixture: TestingModule | undefined;
   let server: Server;
   let jwt: JwtService;
+  let source: DataSource;
+  let legacyId: number;
+  const bearer = { type: 'bearer' } as const;
   let containerStarted = false;
   let user: User;
 
@@ -107,6 +117,28 @@ describe('AppController (e2e)', () => {
       JWT_SECRET: randomBytes(32).toString('hex'),
     });
 
+    const migrationSource = new DataSource(databaseOptions());
+    await migrationSource.initialize();
+    try {
+      // Reproduce a deployment previously managed by synchronize, without migration history.
+      const runner = migrationSource.createQueryRunner();
+      try {
+        await new Baseline1760000000000().up(runner);
+        const inserted = (await runner.query(
+          `INSERT INTO resultados (estudiante, "testId", "testNombre", respuestas, "perfilVocacional")
+           VALUES ('Nombre histórico sintético', 9000, 'Histórico', '{"1":"No"}', '{"total":1}')
+           RETURNING id`,
+        )) as Array<{ id: number }>;
+        legacyId = inserted[0].id;
+      } finally {
+        await runner.release();
+      }
+      expect(await migrationSource.runMigrations()).toHaveLength(2);
+      expect(await migrationSource.runMigrations()).toHaveLength(0);
+    } finally {
+      await migrationSource.destroy();
+    }
+
     const { AppModule } =
       jest.requireActual<typeof import('../src/app.module')>(
         '../src/app.module',
@@ -124,9 +156,11 @@ describe('AppController (e2e)', () => {
         transform: true,
       }),
     );
+    app.useGlobalFilters(new AllExceptionsFilter());
     await app.init();
     server = app.getHttpServer();
     jwt = app.get(JwtService);
+    source = app.get(DataSource);
 
     const users = app.get<Repository<User>>(getRepositoryToken(User));
     user = await users.save(
@@ -297,6 +331,8 @@ describe('AppController (e2e)', () => {
       await agent.get('/api' + path).expect(401);
     }
     await agent.post('/api/resultados').send({}).expect(401);
+    await agent.post('/api/resultados/intentos').send({}).expect(401);
+    await agent.get(`/api/resultados/intentos/${randomUUID()}`).expect(401);
   });
 
   it('rejects malformed credentials and client-supplied roles', async () => {
@@ -350,13 +386,9 @@ describe('AppController (e2e)', () => {
       .auth(studentToken, student)
       .expect(403);
     await agent
-      .post('/api/resultados')
+      .post('/api/resultados/intentos')
       .auth(studentToken, student)
-      .send({
-        testId: denied.id,
-        versionCatalogo: 'a'.repeat(64),
-        respuestas: {},
-      })
+      .send({ testId: denied.id, versionCatalogo: 'a'.repeat(64) })
       .expect(403);
 
     const response = await agent
@@ -367,9 +399,13 @@ describe('AppController (e2e)', () => {
     const [question] = questions;
     const versionCatalogo = String(response.headers['x-catalog-version']);
     expect(versionCatalogo).toMatch(/^[a-f0-9]{64}$/);
-    const answers = {
-      testId: allowed.id,
+    const attemptId = await startAttempt(
+      allowed.id,
       versionCatalogo,
+      studentToken,
+    );
+    const answers = {
+      attemptId,
       respuestas: Object.fromEntries(questions.map((item) => [item.id, 'Sí'])),
     };
     await agent
@@ -403,7 +439,7 @@ describe('AppController (e2e)', () => {
     expect(Object.keys(savedBody)).toEqual(['id']);
     expect(typeof savedBody.id).toBe('number');
     const results = await agent
-      .get('/api/resultados')
+      .get('/api/resultados?tipo=CHASIDE')
       .auth(adminToken, student)
       .expect(200);
     expect(results.body).toMatchObject({
@@ -430,7 +466,7 @@ describe('AppController (e2e)', () => {
       .expect(200);
   });
 
-  it('persists a complete GHQ-28 and never inserts invalid, inactive or stale submissions', async () => {
+  it('scores a GHQ-28 from the presented snapshot and rejects invalid or inactive submissions', async () => {
     const studentToken = await login();
     const adminToken = await login(admin);
     const bearer = { type: 'bearer' } as const;
@@ -467,9 +503,10 @@ describe('AppController (e2e)', () => {
       .expect(200);
     const questions = snapshot.body as Pregunta[];
     const [first] = questions;
+    const versionCatalogo = String(snapshot.headers['x-catalog-version']);
+    const attemptId = await startAttempt(ghq.id, versionCatalogo, studentToken);
     const payload = {
-      testId: ghq.id,
-      versionCatalogo: String(snapshot.headers['x-catalog-version']),
+      attemptId,
       respuestas: Object.fromEntries(
         questions.map((question) => [question.id, question.opciones[3]]),
       ),
@@ -504,10 +541,21 @@ describe('AppController (e2e)', () => {
       agent
         .patch(`/api/preguntas/${first.id}`)
         .auth(adminToken, bearer)
-        .send({ texto })
+        .send({ texto, opciones: [...first.opciones].reverse() })
         .expect(200);
     await updateQuestion(first.texto + ' (edición de prueba)');
-    await submit(payload).expect(409);
+    await agent
+      .post('/api/resultados/intentos')
+      .auth(studentToken, bearer)
+      .send({ testId: ghq.id, versionCatalogo })
+      .expect(409);
+    const historical = await source
+      .getRepository(EvaluationCatalog)
+      .findOneByOrFail({ version: versionCatalogo });
+    expect(historical.preguntas[0]).toMatchObject({
+      texto: first.texto,
+      opciones: first.opciones,
+    });
     const rejected = await agent
       .get('/api/resultados')
       .auth(adminToken, bearer)
@@ -518,10 +566,10 @@ describe('AppController (e2e)', () => {
       .get(`/api/tests/${ghq.id}/preguntas`)
       .auth(studentToken, bearer)
       .expect(200);
-    await submit({
-      ...payload,
-      versionCatalogo: String(current.headers['x-catalog-version']),
-    }).expect(201);
+    expect(String(current.headers['x-catalog-version'])).not.toBe(
+      versionCatalogo,
+    );
+    await submit(payload).expect(201);
     const after = await agent
       .get('/api/resultados?tipo=GHQ28')
       .auth(adminToken, bearer)
@@ -542,5 +590,292 @@ describe('AppController (e2e)', () => {
         },
       ],
     });
+  });
+
+  async function startAttempt(
+    testId: number,
+    versionCatalogo: string,
+    token: string,
+  ) {
+    const response = await request(server)
+      .post('/api/resultados/intentos')
+      .auth(token, bearer)
+      .send({ testId, versionCatalogo })
+      .expect(201);
+    const body = response.body as { id: string; iniciadoEn: string };
+    expect(body.id).toMatch(/^[a-f0-9-]{36}$/);
+    expect(Number.isFinite(Date.parse(body.iniciadoEn))).toBe(true);
+    expect(response.body).toMatchObject({
+      testId,
+      versionCatalogo,
+      estado: 'abierto',
+      venceEn: null,
+      resultadoId: null,
+      finalizadoEn: null,
+    });
+    expect(response.body).not.toHaveProperty('studentId');
+    expect(response.body).not.toHaveProperty('preguntas');
+    return body.id;
+  }
+
+  async function chasideFixture(ownerToken: string) {
+    const adminToken = await login(admin);
+    const tests = await request(server)
+      .get('/api/tests')
+      .auth(adminToken, bearer)
+      .expect(200);
+    const chaside = (tests.body as Array<{ id: number; tipo: string }>).find(
+      ({ tipo }) => tipo === 'CHASIDE',
+    );
+    if (!chaside) throw new Error('Expected a seeded CHASIDE questionnaire');
+    await request(server)
+      .post('/api/grupos/assignments')
+      .auth(adminToken, bearer)
+      .send({ testId: chaside.id, estudianteIds: [user.id] })
+      .expect(201);
+    const questions = await request(server)
+      .get(`/api/tests/${chaside.id}/preguntas`)
+      .auth(ownerToken, bearer)
+      .expect(200);
+    return {
+      ...chaside,
+      version: String(questions.headers['x-catalog-version']),
+      answers: Object.fromEntries(
+        (questions.body as Pregunta[]).map(({ id }) => [id, 'Sí']),
+      ),
+    };
+  }
+
+  it('issues unique attempts, reuses the snapshot and restricts access to the owner', async () => {
+    const ownerToken = await login();
+    const chaside = await chasideFixture(ownerToken);
+    const firstId = await startAttempt(chaside.id, chaside.version, ownerToken);
+    const secondId = await startAttempt(
+      chaside.id,
+      chaside.version,
+      ownerToken,
+    );
+    expect(firstId).not.toBe(secondId);
+    expect(
+      await source
+        .getRepository(EvaluationAttempt)
+        .countBy({ studentId: user.id, versionCatalogo: chaside.version }),
+    ).toBeGreaterThanOrEqual(2);
+    expect(
+      await source
+        .getRepository(EvaluationCatalog)
+        .countBy({ version: chaside.version }),
+    ).toBe(1);
+
+    const users = source.getRepository(User);
+    const secondStudent = await users.save(
+      users.create({
+        email: 'segundo-estudiante@example.test',
+        nombre: user.nombre,
+        password: await hash(randomBytes(24).toString('hex'), 10),
+        rol: 'student',
+      }),
+    );
+    const otherToken = jwt.sign({ sub: secondStudent.id });
+    await request(server)
+      .get(`/api/resultados/intentos/${firstId}`)
+      .auth(otherToken, bearer)
+      .expect(404);
+    await request(server)
+      .post('/api/resultados')
+      .auth(otherToken, bearer)
+      .send({ attemptId: firstId, respuestas: chaside.answers })
+      .expect(404);
+    await request(server)
+      .post('/api/resultados')
+      .auth(ownerToken, bearer)
+      .send({ attemptId: randomUUID(), respuestas: chaside.answers })
+      .expect(404);
+    await request(server)
+      .post('/api/resultados/intentos')
+      .auth(await login(admin), bearer)
+      .send({ testId: chaside.id, versionCatalogo: chaside.version })
+      .expect(403);
+    await request(server)
+      .post('/api/resultados/intentos')
+      .auth(ownerToken, bearer)
+      .send({
+        testId: chaside.id,
+        versionCatalogo: chaside.version,
+        studentId: secondStudent.id,
+      })
+      .expect(400);
+  });
+
+  it('returns one receipt for concurrent identical submissions and rejects different retries', async () => {
+    const token = await login();
+    const chaside = await chasideFixture(token);
+    const attemptId = await startAttempt(chaside.id, chaside.version, token);
+    const send = (respuestas: Record<string, string>) =>
+      request(server)
+        .post('/api/resultados')
+        .auth(token, bearer)
+        .send({ attemptId, respuestas });
+    const [first, second] = await Promise.all([
+      send(chaside.answers).expect(201),
+      send(chaside.answers).expect(201),
+    ]);
+    expect(first.body).toEqual(second.body);
+    const { id } = first.body as { id: number };
+    expect((await send(chaside.answers).expect(201)).body).toEqual({ id });
+    const changed = {
+      ...chaside.answers,
+      [Object.keys(chaside.answers)[0]]: 'No',
+    };
+    await send(changed).expect(409);
+
+    const status = await request(server)
+      .get(`/api/resultados/intentos/${attemptId}`)
+      .auth(token, bearer)
+      .expect(200);
+    expect(status.body).toMatchObject({
+      estado: 'completado',
+      resultadoId: id,
+      versionCatalogo: chaside.version,
+    });
+    expect(status.body).not.toHaveProperty('respuestas');
+    const receipt = status.body as { iniciadoEn: string; finalizadoEn: string };
+    expect(Date.parse(receipt.finalizadoEn)).toBeGreaterThanOrEqual(
+      Date.parse(receipt.iniciadoEn),
+    );
+    const results = source.getRepository(Resultado);
+    expect(await results.countBy({ attemptId })).toBe(1);
+    expect((await results.findOneByOrFail({ id })).respuestas).toEqual(
+      chaside.answers,
+    );
+    await expect(
+      source.query(
+        `INSERT INTO resultados (estudiante, "testId", "testNombre", respuestas, "attemptId")
+       VALUES ('Duplicado sintético', $1, 'Duplicado', '{}', $2)`,
+        [chaside.id, attemptId],
+      ),
+    ).rejects.toMatchObject({
+      driverError: { code: '23505', constraint: 'uq_resultado_attempt' },
+    });
+  });
+
+  it('blocks an open attempt after assignment revocation and preserves a completed receipt', async () => {
+    const token = await login();
+    const adminToken = await login(admin);
+    const chaside = await chasideFixture(token);
+    const open = await startAttempt(chaside.id, chaside.version, token);
+    const completed = await startAttempt(chaside.id, chaside.version, token);
+    const submit = (attemptId: string) =>
+      request(server)
+        .post('/api/resultados')
+        .auth(token, bearer)
+        .send({ attemptId, respuestas: chaside.answers });
+    const saved = await submit(completed).expect(201);
+    await request(server)
+      .delete(`/api/grupos/assignments/test/${chaside.id}`)
+      .auth(adminToken, bearer)
+      .expect(200);
+    try {
+      await submit(open).expect(403);
+      expect(
+        await source.getRepository(Resultado).countBy({ attemptId: open }),
+      ).toBe(0);
+      expect((await submit(completed).expect(201)).body).toEqual(saved.body);
+      await request(server)
+        .delete(`/api/tests/${chaside.id}`)
+        .auth(adminToken, bearer)
+        .expect(409);
+    } finally {
+      await request(server)
+        .post('/api/grupos/assignments')
+        .auth(adminToken, bearer)
+        .send({ testId: chaside.id, estudianteIds: [user.id] })
+        .expect(201);
+    }
+  });
+
+  it('rolls back a failed insert, leaves the attempt open and accepts the next retry', async () => {
+    const token = await login();
+    const chaside = await chasideFixture(token);
+    const id = await startAttempt(chaside.id, chaside.version, token);
+    const submit = () =>
+      request(server)
+        .post('/api/resultados')
+        .auth(token, bearer)
+        .send({ attemptId: id, respuestas: chaside.answers });
+    await source.query(`
+      CREATE FUNCTION fail_synthetic_result() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE EXCEPTION 'Fallo sintético posterior al insert'; END;
+      $$;
+      CREATE TRIGGER fail_synthetic_result AFTER INSERT ON resultados
+        FOR EACH ROW EXECUTE FUNCTION fail_synthetic_result();
+    `);
+    try {
+      await submit().expect(500);
+      expect(
+        await source.getRepository(Resultado).countBy({ attemptId: id }),
+      ).toBe(0);
+      const status = await request(server)
+        .get(`/api/resultados/intentos/${id}`)
+        .auth(token, bearer)
+        .expect(200);
+      expect(status.body).toMatchObject({
+        estado: 'abierto',
+        resultadoId: null,
+        finalizadoEn: null,
+      });
+    } finally {
+      await source.query(
+        'DROP TRIGGER fail_synthetic_result ON resultados; DROP FUNCTION fail_synthetic_result();',
+      );
+    }
+    await submit().expect(201);
+    expect(
+      await source.getRepository(Resultado).countBy({ attemptId: id }),
+    ).toBe(1);
+  });
+
+  it('preserves the pre-migration result and prevents edits to a stored catalog', async () => {
+    const legacy = await source
+      .getRepository(Resultado)
+      .findOneByOrFail({ id: legacyId });
+    expect(legacy).toMatchObject({
+      estudiante: 'Nombre histórico sintético',
+      testId: 9000,
+      testNombre: 'Histórico',
+      respuestas: { '1': 'No' },
+      perfilVocacional: { total: 1 },
+      attemptId: null,
+    });
+    const response = await request(server)
+      .get('/api/resultados?search=histórico sintético')
+      .auth(await login(admin), bearer)
+      .expect(200);
+    expect(response.body).toMatchObject({
+      total: 1,
+      data: [{ id: legacyId, attemptId: null }],
+    });
+    const token = await login();
+    const chaside = await chasideFixture(token);
+    await startAttempt(chaside.id, chaside.version, token);
+    const old = await source
+      .getRepository(EvaluationCatalog)
+      .findOneByOrFail({ version: chaside.version });
+    await expect(
+      source.query(
+        'UPDATE evaluation_catalogs SET preguntas = $1 WHERE version = $2',
+        ['[]', chaside.version],
+      ),
+    ).rejects.toThrow('inmutable');
+    await expect(
+      source.query('DELETE FROM evaluation_catalogs WHERE version = $1', [
+        chaside.version,
+      ]),
+    ).rejects.toThrow('inmutable');
+    expect(
+      await source
+        .getRepository(EvaluationCatalog)
+        .findOneByOrFail({ version: chaside.version }),
+    ).toEqual(old);
   });
 });

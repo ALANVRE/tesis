@@ -10,7 +10,7 @@ import type { Pregunta } from '../types';
 const ActiveEvaluation = () => {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
-  const { getTestById, finalizarEvaluacion, loading: cargandoEvaluaciones } = useTests();
+  const { getTestById, iniciarEvaluacion, finalizarEvaluacion, loading: cargandoEvaluaciones } = useTests();
   const { addToast } = useToast();
 
   const test = getTestById(Number(id));
@@ -26,6 +26,9 @@ const ActiveEvaluation = () => {
   const [tiempoAgotado, setTiempoAgotado] = useState(false);
   const [deadline, setDeadline] = useState<number>();
   const [versionCatalogo, setVersionCatalogo] = useState('');
+  const [attemptId, setAttemptId] = useState<string>();
+  const [isStarting, setIsStarting] = useState(false);
+  const startPending = useRef(false);
   const [catalogoObsoleto, setCatalogoObsoleto] = useState(false);
   const submissionPending = useRef(false);
   const [mostrarInstrucciones, setMostrarInstrucciones] = useState(true);
@@ -118,17 +121,17 @@ const ActiveEvaluation = () => {
   };
 
   const handleConfirmSubmit = async () => {
-    if (submissionPending.current || !todasRespondidas || !versionCatalogo || catalogoObsoleto) return;
+    if (submissionPending.current || !todasRespondidas || !attemptId || catalogoObsoleto) return;
     submissionPending.current = true;
     setIsSubmitting(true);
     try {
-      await finalizarEvaluacion(Number(id), versionCatalogo, respuestas);
+      await finalizarEvaluacion(attemptId, respuestas);
       addToast('¡Test completado! Tus respuestas han sido enviadas.', 'success');
       navigate('/test');
     } catch (error) {
       if (axios.isAxiosError(error) && error.response?.status === 409) {
         setCatalogoObsoleto(true);
-        addToast('Las preguntas cambiaron. Vuelve a cargar la evaluación.', 'error');
+        addToast('El envío entra en conflicto con el intento registrado. Vuelve a la lista de evaluaciones.', 'error');
       } else {
         addToast(permissionError(error, 'No se confirmó el guardado. Puedes reintentar el envío.'), 'error');
       }
@@ -155,9 +158,26 @@ const ActiveEvaluation = () => {
   };
 
   const minutes = parseTiempo(test?.tiempo || (esGHQ28 ? '15 min' : '30 min'));
-  const beginEvaluation = () => {
-    setDeadline(Date.now() + minutes * 60_000);
-    setMostrarInstrucciones(false);
+  const beginEvaluation = async () => {
+    if (startPending.current || catalogoObsoleto || !id || !versionCatalogo) return;
+    startPending.current = true;
+    setIsStarting(true);
+    try {
+      const startedId = await iniciarEvaluacion(Number(id), versionCatalogo);
+      setAttemptId(startedId);
+      setDeadline(Date.now() + minutes * 60_000);
+      setMostrarInstrucciones(false);
+    } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.status === 409) {
+        setCatalogoObsoleto(true);
+        addToast('Las preguntas cambiaron. Vuelve a cargar la evaluación.', 'error');
+      } else {
+        addToast(permissionError(error, 'No se pudo iniciar el intento. Intenta nuevamente.'), 'error');
+      }
+    } finally {
+      startPending.current = false;
+      setIsStarting(false);
+    }
   };
 
   if (tiempoAgotado) {
@@ -172,7 +192,7 @@ const ActiveEvaluation = () => {
           <h1 className="text-2xl font-bold text-gray-800 mb-2">Tiempo agotado</h1>
           <p className="text-gray-500" role="status">
             {isSubmitting ? 'Enviando respuestas…' : catalogoObsoleto
-              ? 'Las preguntas cambiaron. Vuelve a cargar la evaluación.'
+              ? 'El envío entra en conflicto con el intento registrado.'
               : todasRespondidas ? 'No se confirmó el guardado. Puedes reintentar el envío.'
               : 'La evaluación quedó incompleta y no se guardó.'}
           </p>
@@ -384,10 +404,12 @@ const ActiveEvaluation = () => {
           <div className="p-6 border-t border-gray-100">
             <button
               onClick={beginEvaluation}
+              disabled={isStarting || catalogoObsoleto}
               className="w-full py-3.5 bg-gradient-to-r from-blue-700 to-blue-600 hover:from-blue-800 hover:to-blue-700 text-white font-bold rounded-xl transition-all shadow-md hover:shadow-lg active:scale-[0.98]"
             >
-              Comenzar Evaluación
+              {isStarting ? 'Iniciando…' : 'Comenzar Evaluación'}
             </button>
+            {catalogoObsoleto && <a className="mt-3 block text-center underline" href="/test">Volver a evaluaciones</a>}
           </div>
         </div>
       </div>

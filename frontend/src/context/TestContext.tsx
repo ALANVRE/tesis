@@ -12,7 +12,8 @@ interface TestContextType {
   agregarTest: (test: NuevoTest) => Promise<void>;
   editarTest: (id: number, test: Partial<Test>) => Promise<void>;
   eliminarTest: (id: number) => Promise<void>;
-  finalizarEvaluacion: (id: number, versionCatalogo: string, respuestas: Record<number, string>) => Promise<void>;
+  iniciarEvaluacion: (testId: number, versionCatalogo: string) => Promise<string>;
+  finalizarEvaluacion: (attemptId: string, respuestas: Record<number, string>) => Promise<void>;
 }
 
 const TestContext = createContext<TestContextType | undefined>(undefined);
@@ -59,15 +60,25 @@ export const TestProvider = ({ children, role }: { children: ReactNode; role: 'a
     setTests(prev => prev.filter(t => t.id !== id));
   };
 
-  const finalizarEvaluacion = async (id: number, versionCatalogo: string, respuestas: Record<number, string>) => {
-    const { data } = await api.post<{ id: number }>('/resultados', { testId: id, versionCatalogo, respuestas });
+  const iniciarEvaluacion = async (testId: number, versionCatalogo: string) => {
+    const { data } = await api.post<{ id: string; versionCatalogo: string }>(
+      '/resultados/intentos', { testId, versionCatalogo },
+    );
+    if (!data?.id || data.versionCatalogo !== versionCatalogo) {
+      throw new Error('El servidor no confirmó el inicio de la evaluación');
+    }
+    return data.id;
+  };
+
+  const finalizarEvaluacion = async (attemptId: string, respuestas: Record<number, string>) => {
+    const { data } = await api.post<{ id: number }>('/resultados', { attemptId, respuestas });
     if (!Number.isSafeInteger(data?.id) || data.id < 1) {
       throw new Error('El servidor no confirmó el guardado');
     }
   };
 
   return (
-    <TestContext.Provider value={{ tests, loading, loadError, getTestById, toggleTest, agregarTest, editarTest, eliminarTest, finalizarEvaluacion }}>
+    <TestContext.Provider value={{ tests, loading, loadError, getTestById, toggleTest, agregarTest, editarTest, eliminarTest, iniciarEvaluacion, finalizarEvaluacion }}>
       {children}
     </TestContext.Provider>
   );

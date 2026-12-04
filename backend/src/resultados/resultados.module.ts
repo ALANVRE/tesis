@@ -4,11 +4,16 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { ResultadosService } from './resultados.service';
 import { ResultadosController } from './resultados.controller';
 import { Resultado } from './entities/resultado.entity';
-import { Pregunta } from '../preguntas/entities/pregunta.entity';
+import { EvaluationAttempt } from './entities/evaluation-attempt.entity';
+import { EvaluationCatalog } from './entities/evaluation-catalog.entity';
+import { EvaluationAttemptsService } from './evaluation-attempts.service';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([Resultado, Pregunta]), TestsModule],
+  imports: [
+    TypeOrmModule.forFeature([Resultado, EvaluationAttempt, EvaluationCatalog]),
+    TestsModule,
+  ],
   controllers: [ResultadosController],
-  providers: [ResultadosService],
+  providers: [ResultadosService, EvaluationAttemptsService],
 })
 export class ResultadosModule {}

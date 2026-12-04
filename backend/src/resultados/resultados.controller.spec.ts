@@ -1,4 +1,4 @@
-import { TestsService } from '../tests/tests.service';
+import { EvaluationAttemptsService } from './evaluation-attempts.service';
 import { Test } from '@nestjs/testing';
 import { ResultadosController } from './resultados.controller';
 import { ResultadosService } from './resultados.service';
@@ -13,7 +13,7 @@ describe('ResultadosController', () => {
       controllers: [ResultadosController],
       providers: [
         { provide: ResultadosService, useValue: service },
-        { provide: TestsService, useValue: {} },
+        { provide: EvaluationAttemptsService, useValue: {} },
       ],
     }).compile();
 

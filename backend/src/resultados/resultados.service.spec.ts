@@ -1,7 +1,6 @@
 import { Test } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
 import { Like } from 'typeorm';
-import { Pregunta } from '../preguntas/entities/pregunta.entity';
 import { Resultado } from './entities/resultado.entity';
 import { ResultadosService } from './resultados.service';
 
@@ -15,7 +14,6 @@ describe('ResultadosService', () => {
       providers: [
         ResultadosService,
         { provide: getRepositoryToken(Resultado), useValue: resultados },
-        { provide: getRepositoryToken(Pregunta), useValue: {} },
       ],
     }).compile();
 

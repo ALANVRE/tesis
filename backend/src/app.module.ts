@@ -1,3 +1,4 @@
+import { databaseOptions } from './database/database-options';
 import { RolesGuard } from './auth/guards/roles.guard';
 import { validateEnvironment } from './auth/auth.config';
 import { Module } from '@nestjs/common';
@@ -19,13 +20,7 @@ import { JwtAuthGuard } from './auth/guards/jwt-auth.guard';
 
     TypeOrmModule.forRootAsync({
       useFactory: () => ({
-        type: 'postgres',
-        host: process.env.DB_HOST,
-        port: parseInt(process.env.DB_PORT ?? '5432', 10),
-        username: process.env.DB_USER,
-        password: process.env.DB_PASSWORD,
-        database: process.env.DB_NAME,
-        synchronize: true,
+        ...databaseOptions(),
         autoLoadEntities: true,
       }),
     }),

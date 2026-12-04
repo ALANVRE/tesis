@@ -1,8 +1,4 @@
-import {
-  BadRequestException,
-  ConflictException,
-  Injectable,
-} from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import {
   Repository,
@@ -12,14 +8,6 @@ import {
   LessThanOrEqual,
 } from 'typeorm';
 import { Resultado } from './entities/resultado.entity';
-import { CreateResultadoDto } from './dto/create-resultado.dto';
-import { Pregunta } from '../preguntas/entities/pregunta.entity';
-import {
-  calculateResult,
-  EvaluationError,
-  prepareCatalog,
-} from './evaluation-engine';
-
 interface PaginatedQuery {
   page?: number;
   limit?: number;
@@ -34,51 +22,7 @@ export class ResultadosService {
   constructor(
     @InjectRepository(Resultado)
     private resultadosRepository: Repository<Resultado>,
-    @InjectRepository(Pregunta)
-    private preguntasRepository: Repository<Pregunta>,
   ) {}
-
-  async create(
-    createResultadoDto: CreateResultadoDto & {
-      estudiante: string;
-      testNombre: string;
-      tipo: string;
-    },
-  ) {
-    const preguntas = await this.preguntasRepository.find({
-      where: { testId: createResultadoDto.testId },
-    });
-
-    let perfilCalculado: ReturnType<typeof calculateResult>;
-    try {
-      const catalog = prepareCatalog(
-        createResultadoDto.testId,
-        createResultadoDto.tipo,
-        preguntas,
-      );
-      perfilCalculado = calculateResult(
-        catalog,
-        createResultadoDto.versionCatalogo,
-        createResultadoDto.respuestas,
-      );
-    } catch (error) {
-      if (!(error instanceof EvaluationError)) throw error;
-      if (error.kind === 'answers')
-        throw new BadRequestException(error.message);
-      throw new ConflictException(error.message);
-    }
-
-    const nuevoResultado = this.resultadosRepository.create({
-      estudiante: createResultadoDto.estudiante,
-      testId: createResultadoDto.testId,
-      testNombre: createResultadoDto.testNombre,
-      respuestas: createResultadoDto.respuestas,
-      perfilVocacional: perfilCalculado,
-      tipo: createResultadoDto.tipo,
-    });
-
-    return this.resultadosRepository.save(nuevoResultado);
-  }
 
   async findAllPaginated(query: PaginatedQuery) {
     const page = query.page ?? 1;

@@ -1,0 +1,19 @@
+import type { DataSourceOptions } from 'typeorm';
+import { Baseline1760000000000 } from './migrations/1760000000000-baseline';
+import { EvaluationAttempts1760000001000 } from './migrations/1760000001000-evaluation-attempts';
+
+export function databaseOptions(): DataSourceOptions {
+  return {
+    type: 'postgres',
+    host: process.env.DB_HOST,
+    port: Number(process.env.DB_PORT ?? 5432),
+    username: process.env.DB_USER,
+    password: process.env.DB_PASSWORD,
+    database: process.env.DB_NAME,
+    migrations: [Baseline1760000000000, EvaluationAttempts1760000001000],
+    synchronize: false,
+    migrationsRun: false,
+    installExtensions: false,
+    logging: false,
+  };
+}

@@ -16,9 +16,11 @@ Las rutas de esta tabla tienen el prefijo `/api`. Las rutas protegidas devuelven
 | `GET /grupos`, `POST /grupos`, `GET /grupos/:id`, `PATCH /grupos/:id`, `DELETE /grupos/:id`, `GET /grupos/:id/students`, `GET /grupos/:id/tests` | 401 | Sí | 403 |
 | `POST /grupos/assignments`, `GET /grupos/assignments/:testId`, `DELETE /grupos/assignments/:assignmentId`, `DELETE /grupos/assignments/test/:testId` | 401 | Sí | 403 |
 | `GET /resultados` | 401 | Sí | 403 |
-| `POST /resultados` | 401 | 403 | Solo evaluación asignada y nombre tomado de la sesión |
+| `POST /resultados/intentos` | 401 | 403 | Solo evaluación activa y asignada |
+| `GET /resultados/intentos/:id` | 401 | 403 | Solo su propio intento |
+| `POST /resultados` | 401 | 403 | Solo su intento. Una entrega nueva requiere asignación activa |
 
-No hay un endpoint de cambio de roles. La autorización usa el rol actual de la cuenta en PostgreSQL. Los resultados guardan el nombre que tenía la cuenta al enviar la evaluación. Como los registros carecen de un identificador de propietario, el acceso del estudiante al historial queda bloqueado. Vincular resultados a cuentas requiere autorización para una migración y una política para los registros históricos. Un nombre por sí solo no permite asociar esos registros a una cuenta de forma fiable.
+No hay un endpoint de cambio de roles. La autorización usa el rol actual de la cuenta en PostgreSQL. Los resultados guardan el nombre que tenía la cuenta al enviar la evaluación. Los registros anteriores al sistema de intentos carecen de un propietario verificable y se mantienen en el listado administrativo. Los resultados nuevos se vinculan a su propietario por el intento. El estudiante solo puede consultar el estado de sus intentos por ID. [Integridad y migraciones](INTEGRIDAD_RESULTADOS.md)
 
 ## Configuración y puesta en marcha
 
@@ -28,9 +30,11 @@ No hay un endpoint de cambio de roles. La autorización usa el rol actual de la 
 - Para crear el primer administrador, inyecta temporalmente `INITIAL_ADMIN_EMAIL` y `INITIAL_ADMIN_PASSWORD` con una contraseña aleatoria de al menos 16 caracteres y como máximo 72 bytes. Arranca el backend, verifica el acceso y retira ambas variables. El arranque preserva a los administradores existentes y falla si el correo de inicialización ya pertenece a otra cuenta en una base sin administrador. Coordina la inicialización desde una sola instancia.
 - Las cuentas sembradas históricamente quedan en la base. Las contraseñas de seed y SSO retiradas se rechazan en el inicio de sesión. Si la base ya tiene administradores o estudiantes que las usaban, el operador autorizado debe restablecer sus contraseñas mediante su proceso de aprovisionamiento antes de desplegar. El sistema no crea usuarios de prueba automáticamente.
 - `CORS_ORIGIN` admite orígenes separados por comas. `PORT` controla el puerto del backend. Usa HTTPS en el despliegue. En el frontend, `VITE_API_URL` es una dirección pública, no un almacén de secretos.
-- `frontend/.env` está versionado y define la URL pública de la API. Mantén cualquier secreto fuera de esa configuración. Trata las credenciales históricas hardcodeadas y cualquier secreto de despliegue que las reutilice como comprometidos. Revisa también PostgreSQL antes del despliegue. Esta fase no cambia el esquema ni aplica operaciones a la base existente.
+- `frontend/.env` está versionado y define la URL pública de la API. Mantén cualquier secreto fuera de esa configuración. Trata las credenciales históricas hardcodeadas y cualquier secreto de despliegue que las reutilice como comprometidos. Revisa también PostgreSQL antes del despliegue.
 
 ## Desarrollo en Codex Cloud
+
+El flujo completo de la Fase 3 requiere un esquema migrado. Sobre el esquema anterior, el arranque y el login pueden responder correctamente mientras las rutas de resultados e intentos fallan. Para bases nuevas o para una actualización autorizada, sigue el [procedimiento de migración y respaldo](INTEGRIDAD_RESULTADOS.md#migraciones-respaldo-y-recuperación).
 
 Carga `/workspace/.tesis-dev/postgres.sh` desde Bash. El asistente de instalación
 genera la contraseña de PostgreSQL y el secreto JWT local fuera del repositorio,
