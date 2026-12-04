@@ -1,10 +1,11 @@
 import type { EntityManager, QueryRunner } from 'typeorm';
 import contract from './schema-contract.pg17.json';
+import questionnaireContract from './questionnaire-schema.pg17.json';
 import { inspectSchema } from './schema-inspection';
 import type { SchemaShape, TableShape } from './schema-inspection';
 
 type Reader = Pick<EntityManager, 'query'> | Pick<QueryRunner, 'query'>;
-export type SchemaState = 'vacio' | 'heredado' | 'listo';
+export type SchemaState = 'vacio' | 'heredado' | 'fase4' | 'listo';
 
 const baseline = { name: 'Baseline1760000000000', timestamp: '1760000000000' };
 const attempts = {
@@ -12,7 +13,12 @@ const attempts = {
   timestamp: '1760000001000',
 };
 const legacy: SchemaShape = contract.legacy;
-const current: SchemaShape = { ...legacy, ...contract.changes };
+const phase4: SchemaShape = { ...legacy, ...contract.changes };
+const current: SchemaShape = { ...phase4, ...questionnaireContract };
+const publications = {
+  name: 'QuestionnairePublications1760000002000',
+  timestamp: '1760000002000',
+};
 const knownTables = new Set(
   Object.keys(current).map((name) => name.toLowerCase()),
 );
@@ -77,8 +83,14 @@ export async function checkDatabaseSchema(
         'SELECT name, timestamp::text AS timestamp FROM public.migrations ORDER BY id',
       )) as Array<typeof baseline>)
     : [];
-  const allApplied = isSame(history, [baseline, attempts]);
-  if (!allApplied && !isSame(history, []) && !isSame(history, [baseline])) {
+  const allApplied = isSame(history, [baseline, attempts, publications]);
+  const phase4Applied = isSame(history, [baseline, attempts]);
+  if (
+    !allApplied &&
+    !phase4Applied &&
+    !isSame(history, []) &&
+    !isSame(history, [baseline])
+  ) {
     throw new SchemaCompatibilityError(
       'El historial de migraciones contiene entradas inesperadas o desordenadas.',
     );
@@ -87,7 +99,7 @@ export async function checkDatabaseSchema(
   const relevant = Object.keys(tables).filter((name) => name !== 'migrations');
   if (relevant.length === 0 && history.length === 0) return 'vacio';
 
-  const expected = allApplied ? current : legacy;
+  const expected = allApplied ? current : phase4Applied ? phase4 : legacy;
   const problems = Object.entries(expected).flatMap(([name, shape]) =>
     describeDifference(name, tables[name], shape),
   );
@@ -105,7 +117,7 @@ export async function checkDatabaseSchema(
     throw new SchemaCompatibilityError(
       `Esquema incompatible. ${problems.join('. ')}`,
     );
-  return allApplied ? 'listo' : 'heredado';
+  return allApplied ? 'listo' : phase4Applied ? 'fase4' : 'heredado';
 }
 
 /** Relationships without declarative constraints in the legacy schema. Gets counts, not records. */

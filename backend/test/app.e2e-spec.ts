@@ -19,7 +19,24 @@ import { databaseOptions } from '../src/database/database-options';
 import { Baseline1760000000000 } from '../src/database/migrations/1760000000000-baseline';
 import { EvaluationAttempt } from '../src/resultados/entities/evaluation-attempt.entity';
 import { EvaluationCatalog } from '../src/resultados/entities/evaluation-catalog.entity';
+import type { DraftContentDto } from '../src/tests/dto/questionnaire-draft.dto';
 import { Resultado } from '../src/resultados/entities/resultado.entity';
+
+type EditionBody = {
+  current: DraftContentDto;
+  draft: { revision: string; contenido: DraftContentDto };
+  issues: string[];
+  test: {
+    versionPublicada: number | null;
+    nombre: string;
+    instrucciones: string;
+  };
+  history: Array<{
+    numero: number;
+    responsable: string;
+    publicadoEn: string | null;
+  }>;
+};
 
 const run = promisify(execFile);
 const postgresImage =
@@ -133,7 +150,7 @@ describe('AppController (e2e)', () => {
       } finally {
         await runner.release();
       }
-      expect(await migrationSource.runMigrations()).toHaveLength(2);
+      expect(await migrationSource.runMigrations()).toHaveLength(3);
       expect(await migrationSource.runMigrations()).toHaveLength(0);
     } finally {
       await migrationSource.destroy();
@@ -264,10 +281,14 @@ describe('AppController (e2e)', () => {
       .expect(200);
     const [test] = tests.body as Array<{ id: number; activo: boolean }>;
     await request(server)
+      .post(`/api/tests/${test.id}/edicion/borrador`)
+      .auth(token, { type: 'bearer' })
+      .expect(201);
+    await request(server)
       .patch(`/api/tests/${test.id}`)
       .auth(token, { type: 'bearer' })
       .send({ activo: test.activo })
-      .expect(200);
+      .expect(409);
   });
 
   it('rejects administrative actions by students', async () => {
@@ -523,27 +544,24 @@ describe('AppController (e2e)', () => {
       respuestas: { ...payload.respuestas, [first.id]: 3 },
     }).expect(400);
 
-    await agent
-      .patch(`/api/tests/${ghq.id}/toggle`)
-      .auth(adminToken, bearer)
-      .expect(200);
+    // Simulate visibility changes and catalog drift with isolated fixtures. The live
+    // admin paths reject direct mutations of the instrument.
+    await source.query('UPDATE tests SET activo=false WHERE id=$1', [ghq.id]);
     await agent
       .get(`/api/tests/${ghq.id}/preguntas`)
       .auth(studentToken, bearer)
       .expect(403);
     await submit(payload).expect(403);
+    await source.query('UPDATE tests SET activo=true WHERE id=$1', [ghq.id]);
     await agent
-      .patch(`/api/tests/${ghq.id}/toggle`)
+      .patch(`/api/preguntas/${first.id}`)
       .auth(adminToken, bearer)
-      .expect(200);
-
-    const updateQuestion = (texto: string) =>
-      agent
-        .patch(`/api/preguntas/${first.id}`)
-        .auth(adminToken, bearer)
-        .send({ texto, opciones: [...first.opciones].reverse() })
-        .expect(200);
-    await updateQuestion(first.texto + ' (edición de prueba)');
+      .send({ texto: first.texto + ' (edición de prueba)' })
+      .expect(409);
+    await source.getRepository(Pregunta).update(first.id, {
+      texto: first.texto + ' (edición de prueba)',
+      opciones: [...first.opciones].reverse(),
+    });
     await agent
       .post('/api/resultados/intentos')
       .auth(studentToken, bearer)
@@ -569,7 +587,14 @@ describe('AppController (e2e)', () => {
     expect(String(current.headers['x-catalog-version'])).not.toBe(
       versionCatalogo,
     );
-    await submit(payload).expect(201);
+    const stored = await submit(payload).expect(201);
+    expect(
+      (
+        await source
+          .getRepository(Resultado)
+          .findOneByOrFail({ id: (stored.body as { id: number }).id })
+      ).respuestas,
+    ).toEqual(payload.respuestas);
     const after = await agent
       .get('/api/resultados?tipo=GHQ28')
       .auth(adminToken, bearer)
@@ -579,7 +604,6 @@ describe('AppController (e2e)', () => {
       data: [
         {
           tipo: 'GHQ28',
-          respuestas: payload.respuestas,
           perfilVocacional: {
             psicosomaticos: 7,
             ansiedad: 7,
@@ -590,6 +614,9 @@ describe('AppController (e2e)', () => {
         },
       ],
     });
+    await source
+      .getRepository(Pregunta)
+      .update(first.id, { texto: first.texto, opciones: first.opciones });
   });
 
   async function startAttempt(
@@ -877,5 +904,517 @@ describe('AppController (e2e)', () => {
         .getRepository(EvaluationCatalog)
         .findOneByOrFail({ version: chaside.version }),
     ).toEqual(old);
+  });
+  it('keeps edits private, validates draft references and rejects stale or incompatible publications', async () => {
+    const student = await login();
+    const adminToken = await login(admin);
+    const test = await chasideFixture(student);
+    const path = `/api/tests/${test.id}/edicion`;
+    const api = request(server);
+    await api.get(path).expect(401);
+    await api.get(path).auth(student, bearer).expect(403);
+    await api
+      .post(path + '/borrador')
+      .auth(student, bearer)
+      .expect(403);
+    const opened = await api
+      .post(path + '/borrador')
+      .auth(adminToken, bearer)
+      .expect(201);
+    const { revision, contenido } = (opened.body as EditionBody).draft;
+    const question = contenido.preguntas[0];
+    const save = (draft: DraftContentDto) =>
+      api
+        .put(path + '/borrador')
+        .auth(adminToken, bearer)
+        .send({ revision, contenido: draft });
+    await save({
+      ...contenido,
+      preguntas: [{ ...question, opciones: ['Sí', 'Sí'] }],
+    }).expect(400);
+    await save({
+      ...contenido,
+      preguntas: [{ ...question, id: 2_000_000 }],
+    }).expect(400);
+    await api
+      .put(path + '/borrador')
+      .auth(adminToken, bearer)
+      .send({ revision, contenido: [] })
+      .expect(400);
+    const structural = {
+      ...contenido,
+      preguntas: [
+        contenido.preguntas[1],
+        question,
+        ...contenido.preguntas.slice(2),
+      ],
+    };
+    const writes = await Promise.all([save(structural), save(structural)]);
+    expect(writes.map(({ status }) => status).sort()).toEqual([200, 409]);
+    const saved = writes.find(({ status }) => status === 200)!
+      .body as EditionBody;
+    expect(saved.issues.length).toBeGreaterThan(0);
+    await api
+      .post(path + '/publicar')
+      .auth(adminToken, bearer)
+      .send({ revision: saved.draft.revision })
+      .expect(409);
+    const current = await api
+      .get(`/api/tests/${test.id}/preguntas`)
+      .auth(student, bearer)
+      .expect(200);
+    expect(current.headers['x-catalog-version']).toBe(test.version);
+    expect((current.body as Pregunta[])[0].id).toBe(question.id);
+    const extra = {
+      ...contenido,
+      preguntas: [
+        ...contenido.preguntas,
+        { ...question, id: null, texto: 'Propuesta sintética' },
+      ],
+    };
+    const pending = await api
+      .put(path + '/borrador')
+      .auth(adminToken, bearer)
+      .send({ revision: saved.draft.revision, contenido: extra })
+      .expect(200);
+    expect((pending.body as EditionBody).issues).toEqual([
+      expect.stringContaining('alta o retiro'),
+    ]);
+  });
+
+  it('publishes once, protects history and scores attempts before and after publication with their own catalogs', async () => {
+    const ownerToken = await login();
+    const adminToken = await login(admin);
+    const test = await chasideFixture(ownerToken);
+    const oldHistory = await source
+      .getRepository(Resultado)
+      .findOneByOrFail({ id: legacyId });
+    const old = await startAttempt(test.id, test.version, ownerToken);
+    const api = request(server);
+    const path = `/api/tests/${test.id}/edicion`;
+    const opened = await api
+      .post(path + '/borrador')
+      .auth(adminToken, bearer)
+      .expect(201);
+    const {
+      draft: { revision },
+      current,
+    } = opened.body as EditionBody;
+    const proposal = {
+      ...current,
+      nombre: 'Orientación vocacional · revisión sintética',
+      instrucciones: 'Lee cada pregunta antes de responder.',
+      preguntas: current.preguntas.map((question, index) =>
+        index === 0 ? { ...question, texto: question.texto + '  ' } : question,
+      ),
+    };
+    const saveResponse = await api
+      .put(path + '/borrador')
+      .auth(adminToken, bearer)
+      .send({ revision, contenido: proposal })
+      .expect(200);
+    const saved = saveResponse.body as EditionBody;
+    expect(saved.issues).toEqual([]);
+    const publish = () =>
+      api
+        .post(path + '/publicar')
+        .auth(adminToken, bearer)
+        .send({ revision: saved.draft.revision });
+    const confirmations = await Promise.all([publish(), publish()]);
+    expect(confirmations.map(({ status }) => status).sort()).toEqual([
+      201, 409,
+    ]);
+    const published = confirmations.find(({ status }) => status === 201)!
+      .body as EditionBody;
+    expect(published.test).toMatchObject({
+      versionPublicada: 1,
+      nombre: proposal.nombre,
+      instrucciones: proposal.instrucciones,
+    });
+    expect(published.history).toMatchObject([
+      { numero: 1, responsable: 'Administrador' },
+      { numero: 0, publicadoEn: null },
+    ]);
+    const base = await api
+      .get(path + '/versiones/0')
+      .auth(adminToken, bearer)
+      .expect(200);
+    expect(
+      (base.body as { contenido: DraftContentDto }).contenido.preguntas[0]
+        .texto,
+    ).toBe(current.preguntas[0].texto);
+    await expect(
+      source.query(
+        'UPDATE questionnaire_publications SET resumen=$1 WHERE "testId"=$2',
+        ['modificación', test.id],
+      ),
+    ).rejects.toThrow('inmutable');
+
+    const second = {
+      email: 'segundo-fase5@example.test',
+      password: randomBytes(24).toString('hex'),
+    };
+    const secondStudent = await source.getRepository(User).save({
+      email: second.email,
+      password: await hash(second.password, 10),
+      nombre: 'Segundo estudiante sintético',
+      rol: 'student',
+    });
+    await api
+      .post('/api/grupos/assignments')
+      .auth(adminToken, bearer)
+      .send({ testId: test.id, estudianteIds: [secondStudent.id] })
+      .expect(201);
+    const secondToken = await login(second);
+    const questions = await api
+      .get(`/api/tests/${test.id}/preguntas`)
+      .auth(secondToken, bearer)
+      .expect(200);
+    const newVersion = String(questions.headers['x-catalog-version']);
+    expect(newVersion).not.toBe(test.version);
+    expect(questions.headers['x-publication-version']).toBe('1');
+    await api
+      .post('/api/resultados/intentos')
+      .auth(secondToken, bearer)
+      .send({
+        testId: test.id,
+        versionCatalogo: newVersion,
+        versionPublicada: null,
+      })
+      .expect(409);
+    const newAttempt = await api
+      .post('/api/resultados/intentos')
+      .auth(secondToken, bearer)
+      .send({
+        testId: test.id,
+        versionCatalogo: newVersion,
+        versionPublicada: 1,
+      })
+      .expect(201);
+
+    const submit = (id: string, token: string) =>
+      api
+        .post('/api/resultados')
+        .auth(token, bearer)
+        .send({ attemptId: id, respuestas: test.answers })
+        .expect(201);
+    const firstResult = await submit(old, ownerToken);
+    const newId = (newAttempt.body as { id: string }).id;
+    const secondResult = await submit(newId, secondToken);
+    const firstResultId = (firstResult.body as { id: number }).id;
+    const secondResultId = (secondResult.body as { id: number }).id;
+    expect((await submit(old, ownerToken)).body).toEqual(firstResult.body);
+    const oldResult = await source
+      .getRepository(Resultado)
+      .findOneByOrFail({ id: firstResultId });
+    const newResult = await source
+      .getRepository(Resultado)
+      .findOneByOrFail({ id: secondResultId });
+    expect(oldResult.testNombre).not.toBe(newResult.testNombre);
+    expect(oldResult.perfilVocacional).toEqual(newResult.perfilVocacional);
+    const attempts = source.getRepository(EvaluationAttempt);
+    expect(await attempts.findOneByOrFail({ id: old })).toMatchObject({
+      versionCatalogo: test.version,
+      versionPublicada: null,
+    });
+    expect(await attempts.findOneByOrFail({ id: newId })).toMatchObject({
+      versionCatalogo: newVersion,
+      versionPublicada: 1,
+    });
+    expect(
+      await source.getRepository(Resultado).findOneByOrFail({ id: legacyId }),
+    ).toEqual(oldHistory);
+    const results = await api
+      .get('/api/resultados?tipo=CHASIDE')
+      .auth(adminToken, bearer)
+      .expect(200);
+    expect((results.body as { data: unknown[] }).data).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: secondResultId,
+          versionPublicada: 1,
+        }),
+        expect.objectContaining({
+          id: firstResultId,
+          versionPublicada: null,
+        }),
+      ]),
+    );
+  });
+  it('serializes duplicate assignment requests and preserves access management permissions', async () => {
+    const token = await login();
+    const adminToken = await login(admin);
+    const test = await chasideFixture(token);
+    const api = request(server);
+    const created = await api
+      .post('/api/grupos')
+      .auth(adminToken, bearer)
+      .send({ nombre: 'Grupo sintético de concurrencia' })
+      .expect(201);
+    const groupId = (created.body as { id: number }).id;
+    const path = '/api/grupos/assignments';
+    const assignment = () =>
+      api
+        .post(path)
+        .auth(adminToken, bearer)
+        .send({ testId: test.id, grupoIds: [groupId] })
+        .expect(201);
+    const results = await Promise.all([assignment(), assignment()]);
+    expect(
+      results.map((row) => (row.body as { created: number }).created).sort(),
+    ).toEqual([0, 1]);
+    const listed = await api
+      .get(path + `/${test.id}`)
+      .auth(adminToken, bearer)
+      .expect(200);
+    expect(
+      (listed.body as { grupos: Array<{ id: number }> }).grupos.filter(
+        (g) => g.id === groupId,
+      ),
+    ).toHaveLength(1);
+    const statusPath = `/api/gestion/estudiantes/${user.id}/evaluaciones`;
+    await api.get(statusPath).auth(token, bearer).expect(403);
+    const status = await api
+      .get(statusPath)
+      .auth(adminToken, bearer)
+      .expect(200);
+    expect(
+      (status.body as Array<{ id: number; asignado: boolean }>).find(
+        (row) => row.id === test.id,
+      ),
+    ).toMatchObject({ asignado: true });
+  });
+  describe('retired question imports', () => {
+    const path = '/api/preguntas/bulk';
+
+    it('keeps authentication and role checks on the retired endpoint', async () => {
+      const student = await login();
+      await request(server).post(path).send([]).expect(401);
+      await request(server)
+        .post(path)
+        .auth(student, bearer)
+        .send([])
+        .expect(403);
+    });
+
+    it('rejects every form of batch without mutating a published questionnaire or its snapshots', async () => {
+      const administrator = await login(admin);
+      const api = request(server);
+      const listed = await api
+        .get('/api/tests')
+        .auth(administrator, bearer)
+        .expect(200);
+      const instrument = (
+        listed.body as Array<{ id: number; tipo: string }>
+      ).find(({ tipo }) => tipo === 'GHQ28')!;
+      const editor = `/api/tests/${instrument.id}/edicion`;
+
+      const opened = await api
+        .post(editor + '/borrador')
+        .auth(administrator, bearer)
+        .expect(201);
+      const draft = (opened.body as EditionBody).draft;
+      const stored = await api
+        .put(editor + '/borrador')
+        .auth(administrator, bearer)
+        .send({
+          revision: draft.revision,
+          contenido: {
+            ...draft.contenido,
+            instrucciones:
+              'Instrucciones sintéticas para verificar el retiro de la carga.',
+          },
+        })
+        .expect(200);
+      const release = await api
+        .post(editor + '/publicar')
+        .auth(administrator, bearer)
+        .send({ revision: (stored.body as EditionBody).draft.revision })
+        .expect(201);
+      const current = release.body as EditionBody;
+      const number = current.test.versionPublicada;
+      expect(number).not.toBeNull();
+
+      const questions = source.getRepository(Pregunta);
+      const history = source.getRepository(EvaluationCatalog);
+      const before = await questions.find({
+        where: { testId: instrument.id },
+        order: { id: 'ASC' },
+      });
+      const snapshots = await history.find({
+        where: { testId: instrument.id },
+        order: { version: 'ASC' },
+      });
+      const publication = await api
+        .get(editor + `/versiones/${number}`)
+        .auth(administrator, bearer)
+        .expect(200);
+      const historicalResult = await source
+        .getRepository(Resultado)
+        .findOneByOrFail({ id: legacyId });
+      const sample = {
+        testId: instrument.id,
+        texto: 'Pregunta de control sintética',
+        opciones: ['A', 'B', 'C', 'D'],
+        area: before[0].area,
+        tipo: 'GHQ28',
+      };
+
+      const totalBefore = await questions.count();
+      const batches: object[][] = [
+        [sample],
+        [{ id: before[0].id }],
+        [{ atributoDesconocido: true }],
+        [sample, { texto: 7 }],
+      ];
+      for (const body of batches) {
+        const response = await api
+          .post(path)
+          .auth(administrator, bearer)
+          .send(body)
+          .expect(410);
+        expect((response.body as { message: string[] }).message).toContain(
+          'La carga masiva se retiró. Usa el editor versionado de cuestionarios.',
+        );
+        expect(await questions.count()).toBe(totalBefore);
+        expect(
+          await questions.find({
+            where: { testId: instrument.id },
+            order: { id: 'ASC' },
+          }),
+        ).toEqual(before);
+      }
+
+      expect(
+        await history.find({
+          where: { testId: instrument.id },
+          order: { version: 'ASC' },
+        }),
+      ).toEqual(snapshots);
+      const unchanged = await api
+        .get(editor + `/versiones/${number}`)
+        .auth(administrator, bearer)
+        .expect(200);
+      expect(unchanged.body).toEqual(publication.body);
+      expect(
+        await source.getRepository(Resultado).findOneByOrFail({ id: legacyId }),
+      ).toEqual(historicalResult);
+    });
+  });
+
+  it.each(['CHASIDE', 'GHQ28'])(
+    'blocks every legacy write against %s',
+    async (type) => {
+      const token = await login(admin);
+      const api = request(server);
+      const listed = await api
+        .get('/api/tests')
+        .auth(token, bearer)
+        .expect(200);
+      const { id: testId } = (
+        listed.body as Array<{ id: number; tipo: string }>
+      ).find(({ tipo }) => tipo === type)!;
+      const repo = source.getRepository(Pregunta);
+      const before = await repo.find({
+        where: { testId },
+        order: { id: 'ASC' },
+      });
+      const { id, opciones, area, tipo } = before[0];
+      await api
+        .post('/api/preguntas')
+        .auth(token, bearer)
+        .send({ testId, texto: 'Pregunta sintética', opciones, area, tipo })
+        .expect(409);
+      await api
+        .patch(`/api/preguntas/${id}`)
+        .auth(token, bearer)
+        .send({ texto: 'Otro texto' })
+        .expect(409);
+      await api.delete(`/api/preguntas/${id}`).auth(token, bearer).expect(409);
+      await api
+        .delete(`/api/preguntas/test/${testId}`)
+        .auth(token, bearer)
+        .expect(409);
+      for (const action of ['move-up', 'move-down']) {
+        await api
+          .post(`/api/preguntas/${id}/${action}`)
+          .auth(token, bearer)
+          .expect(409);
+      }
+      await api
+        .patch(`/api/tests/${testId}`)
+        .auth(token, bearer)
+        .send({ nombre: 'Nombre sintético' })
+        .expect(409);
+      await api
+        .patch(`/api/tests/${testId}/toggle`)
+        .auth(token, bearer)
+        .expect(409);
+      await api.delete(`/api/tests/${testId}`).auth(token, bearer).expect(409);
+      expect(
+        await repo.find({ where: { testId }, order: { id: 'ASC' } }),
+      ).toEqual(before);
+    },
+  );
+
+  it('preserves individual insertion for legacy questionnaires until history exists', async () => {
+    const token = await login(admin);
+    const api = request(server);
+    const created = await api
+      .post('/api/tests')
+      .auth(token, bearer)
+      .send({
+        nombre: 'Cuestionario local de práctica',
+        descripcion: 'Material sintético sin instrumento psicométrico',
+        tiempo: '5 min',
+        preguntas: 1,
+        tipo: 'PRACTICA',
+      })
+      .expect(201);
+    const testId = (created.body as { id: number }).id;
+    const input = {
+      testId,
+      texto: 'Pregunta sintética',
+      opciones: ['A', 'B'],
+      area: 'Práctica',
+      tipo: 'Práctica',
+    };
+    const inserted = await api
+      .post('/api/preguntas')
+      .auth(token, bearer)
+      .send(input)
+      .expect(201);
+    expect(inserted.body).toMatchObject(input);
+    const question = inserted.body as Pregunta;
+    const student = await login();
+    const instrument = await chasideFixture(student);
+    await startAttempt(instrument.id, instrument.version, student);
+    const snapshot = await source
+      .getRepository(EvaluationCatalog)
+      .findOneByOrFail({ version: instrument.version });
+    await source.getRepository(EvaluationCatalog).insert({
+      version: randomBytes(32).toString('hex'),
+      testId,
+      instrumento: snapshot.instrumento,
+      preguntas: snapshot.preguntas.map((item) => ({ ...item, testId })),
+    });
+    await api
+      .post('/api/preguntas')
+      .auth(token, bearer)
+      .send(input)
+      .expect(409);
+    await api
+      .patch(`/api/preguntas/${question.id}`)
+      .auth(token, bearer)
+      .send({ texto: 'Texto posterior' })
+      .expect(409);
+    await api
+      .patch(`/api/tests/${testId}`)
+      .auth(token, bearer)
+      .send({ nombre: 'Nombre posterior' })
+      .expect(409);
+    expect(await source.getRepository(Pregunta).findBy({ testId })).toEqual([
+      question,
+    ]);
   });
 });

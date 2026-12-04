@@ -51,6 +51,7 @@ function attemptStatus(
     id: attempt.id,
     testId: attempt.testId,
     versionCatalogo: attempt.versionCatalogo,
+    versionPublicada: attempt.versionPublicada ?? null,
     iniciadoEn: attempt.iniciadoEn,
     venceEn: attempt.venceEn ?? null,
     estado: result ? 'completado' : 'abierto',
@@ -77,7 +78,11 @@ export class EvaluationAttemptsService {
       const catalog = checked(() =>
         prepareCatalog(test.id, test.tipo, questions),
       );
-      if (dto.versionCatalogo !== catalog.version) {
+      if (
+        dto.versionCatalogo !== catalog.version ||
+        (dto.versionPublicada !== undefined &&
+          dto.versionPublicada !== (test.versionPublicada ?? null))
+      ) {
         throw new ConflictException(
           'Las preguntas cambiaron. Vuelve a cargar la evaluación',
         );
@@ -103,6 +108,7 @@ export class EvaluationAttemptsService {
           testId: test.id,
           testNombre: test.nombre,
           versionCatalogo: catalog.version,
+          versionPublicada: test.versionPublicada ?? null,
         }),
       );
       return attemptStatus(attempt);

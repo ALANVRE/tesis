@@ -30,12 +30,15 @@ describe('ResultadosService', () => {
       limit: 50,
       totalPages: 0,
     });
-    expect(resultados.findAndCount).toHaveBeenCalledWith({
-      where: {},
-      order: { fechaFinalizacion: 'DESC' },
-      skip: 0,
-      take: 50,
-    });
+    expect(resultados.findAndCount).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {},
+        order: { fechaFinalizacion: 'DESC', id: 'DESC' },
+        relations: { intento: true },
+        skip: 0,
+        take: 50,
+      }),
+    );
   });
 
   it('queries the requested page and calculates the total page count', async () => {
@@ -49,13 +52,22 @@ describe('ResultadosService', () => {
         tipo: 'GHQ28',
         search: 'Ana',
       }),
-    ).resolves.toEqual({ data, total: 11, page: 3, limit: 5, totalPages: 3 });
-    expect(resultados.findAndCount).toHaveBeenCalledWith({
-      where: { tipo: 'GHQ28', estudiante: Like('%Ana%') },
-      order: { fechaFinalizacion: 'DESC' },
-      skip: 10,
-      take: 5,
+    ).resolves.toEqual({
+      data: [{ ...data[0], versionPublicada: null }],
+      total: 11,
+      page: 3,
+      limit: 5,
+      totalPages: 3,
     });
+    expect(resultados.findAndCount).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { tipo: 'GHQ28', estudiante: Like('%Ana%') },
+        order: { fechaFinalizacion: 'DESC', id: 'DESC' },
+        relations: { intento: true },
+        skip: 10,
+        take: 5,
+      }),
+    );
   });
 
   it('propagates database errors instead of returning an empty page', async () => {

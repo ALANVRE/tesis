@@ -54,13 +54,28 @@ export class ResultadosService {
 
     const [data, total] = await this.resultadosRepository.findAndCount({
       where,
-      order: { fechaFinalizacion: 'DESC' },
+      order: { fechaFinalizacion: 'DESC', id: 'DESC' },
+      relations: { intento: true },
+      select: {
+        id: true,
+        estudiante: true,
+        testId: true,
+        attemptId: true,
+        testNombre: true,
+        perfilVocacional: true,
+        tipo: true,
+        fechaFinalizacion: true,
+        intento: { id: true, versionPublicada: true },
+      },
       skip,
       take: limit,
     });
 
     return {
-      data,
+      data: data.map(({ intento, ...result }) => ({
+        ...result,
+        versionPublicada: intento?.versionPublicada ?? null,
+      })),
       total,
       page,
       limit,

@@ -17,6 +17,9 @@ export class EvaluationAttempt {
   @Column({ type: 'varchar', length: 64 })
   versionCatalogo: string;
 
+  @Column({ type: 'int', nullable: true })
+  versionPublicada: number | null;
+
   @Column({ type: 'timestamptz', default: () => 'clock_timestamp()' })
   iniciadoEn: Date;
 

@@ -1,18 +1,15 @@
 import { createContext, useState, useContext, useEffect } from 'react';
 import type { ReactNode } from 'react';
 import api from '../services/api';
-import type { Test, NuevoTest } from '../types';
+import type { Test } from '../types';
 
 interface TestContextType {
   tests: Test[];
   loading: boolean;
   loadError: boolean;
   getTestById: (id: number) => Test | undefined;
-  toggleTest: (id: number) => Promise<void>;
-  agregarTest: (test: NuevoTest) => Promise<void>;
-  editarTest: (id: number, test: Partial<Test>) => Promise<void>;
-  eliminarTest: (id: number) => Promise<void>;
-  iniciarEvaluacion: (testId: number, versionCatalogo: string) => Promise<string>;
+  actualizarTest: (test: Test) => void;
+  iniciarEvaluacion: (testId: number, versionCatalogo: string, versionPublicada: number | null) => Promise<string>;
   finalizarEvaluacion: (attemptId: string, respuestas: Record<number, string>) => Promise<void>;
 }
 
@@ -40,31 +37,13 @@ export const TestProvider = ({ children, role }: { children: ReactNode; role: 'a
 
   const getTestById = (id: number) => tests.find(t => t.id === id);
 
-  const toggleTest = async (id: number) => {
-    await api.patch(`/tests/${id}/toggle`);
-    setTests(prev => prev.map(t => t.id === id ? { ...t, activo: !t.activo } : t));
-  };
+  const actualizarTest = (test: Test) => setTests((old) => old.map((row) => row.id === test.id ? test : row));
 
-  const agregarTest = async (nuevoTest: NuevoTest) => {
-    const res = await api.post('/tests', nuevoTest);
-    setTests(prev => [...prev, { ...res.data, tipo: nuevoTest.tipo ?? 'CHASIDE' }]);
-  };
-
-  const editarTest = async (id: number, datosActualizados: Partial<Test>) => {
-    await api.patch(`/tests/${id}`, datosActualizados);
-    setTests(prev => prev.map(t => t.id === id ? { ...t, ...datosActualizados } : t));
-  };
-
-  const eliminarTest = async (id: number) => {
-    await api.delete(`/tests/${id}`);
-    setTests(prev => prev.filter(t => t.id !== id));
-  };
-
-  const iniciarEvaluacion = async (testId: number, versionCatalogo: string) => {
-    const { data } = await api.post<{ id: string; versionCatalogo: string }>(
-      '/resultados/intentos', { testId, versionCatalogo },
+  const iniciarEvaluacion = async (testId: number, versionCatalogo: string, versionPublicada: number | null) => {
+    const { data } = await api.post<{ id: string; versionCatalogo: string; versionPublicada: number | null }>(
+      '/resultados/intentos', { testId, versionCatalogo, versionPublicada },
     );
-    if (!data?.id || data.versionCatalogo !== versionCatalogo) {
+    if (!data?.id || data.versionCatalogo !== versionCatalogo || data.versionPublicada !== versionPublicada) {
       throw new Error('El servidor no confirmó el inicio de la evaluación');
     }
     return data.id;
@@ -78,7 +57,7 @@ export const TestProvider = ({ children, role }: { children: ReactNode; role: 'a
   };
 
   return (
-    <TestContext.Provider value={{ tests, loading, loadError, getTestById, toggleTest, agregarTest, editarTest, eliminarTest, iniciarEvaluacion, finalizarEvaluacion }}>
+    <TestContext.Provider value={{ tests, loading, loadError, getTestById, actualizarTest, iniciarEvaluacion, finalizarEvaluacion }}>
       {children}
     </TestContext.Provider>
   );

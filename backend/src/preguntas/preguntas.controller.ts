@@ -2,13 +2,16 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import {
   Controller,
   Get,
+  GoneException,
   Post,
   Body,
   Patch,
   Param,
   Delete,
   Query,
+  ParseIntPipe,
 } from '@nestjs/common';
+import { TestsService } from '../tests/tests.service';
 import { PreguntasService } from './preguntas.service';
 import { CreatePreguntaDto } from './dto/create-pregunta.dto';
 import { UpdatePreguntaDto } from './dto/update-pregunta.dto';
@@ -16,10 +19,22 @@ import { UpdatePreguntaDto } from './dto/update-pregunta.dto';
 @Roles(['admin'])
 @Controller('preguntas')
 export class PreguntasController {
-  constructor(private readonly preguntasService: PreguntasService) {}
+  constructor(
+    private readonly preguntasService: PreguntasService,
+    private readonly tests: TestsService,
+  ) {}
+
+  private async guardTest(testId: number) {
+    await this.tests.assertLegacyEditable(testId);
+  }
+
+  private async guardQuestion(id: number) {
+    await this.guardTest((await this.preguntasService.findOne(id)).testId);
+  }
 
   @Post()
-  create(@Body() createDto: CreatePreguntaDto) {
+  async create(@Body() createDto: CreatePreguntaDto) {
+    await this.guardTest(createDto.testId);
     return this.preguntasService.create(createDto);
   }
 
@@ -30,13 +45,16 @@ export class PreguntasController {
   }
 
   @Post('bulk')
-  bulkCreate(@Body() dtos: CreatePreguntaDto[]) {
-    return this.preguntasService.bulkCreate(dtos);
+  bulkRetired(): never {
+    throw new GoneException(
+      'La carga masiva se retiró. Usa el editor versionado de cuestionarios.',
+    );
   }
 
   @Delete('test/:testId')
-  removeAllByTest(@Param('testId') testId: string) {
-    return this.preguntasService.removeAllByTest(+testId);
+  async removeAllByTest(@Param('testId', ParseIntPipe) testId: number) {
+    await this.guardTest(testId);
+    return this.preguntasService.removeAllByTest(testId);
   }
 
   @Get(':id')
@@ -45,22 +63,30 @@ export class PreguntasController {
   }
 
   @Patch(':id')
-  update(@Param('id') id: string, @Body() updateDto: UpdatePreguntaDto) {
-    return this.preguntasService.update(+id, updateDto);
+  async update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() updateDto: UpdatePreguntaDto,
+  ) {
+    await this.guardQuestion(id);
+    if (updateDto.testId !== undefined) await this.guardTest(updateDto.testId);
+    return this.preguntasService.update(id, updateDto);
   }
 
   @Delete(':id')
-  remove(@Param('id') id: string) {
-    return this.preguntasService.remove(+id);
+  async remove(@Param('id', ParseIntPipe) id: number) {
+    await this.guardQuestion(id);
+    return this.preguntasService.remove(id);
   }
 
   @Post(':id/move-up')
-  moveUp(@Param('id') id: string) {
-    return this.preguntasService.moveUp(+id);
+  async moveUp(@Param('id', ParseIntPipe) id: number) {
+    await this.guardQuestion(id);
+    return this.preguntasService.moveUp(id);
   }
 
   @Post(':id/move-down')
-  moveDown(@Param('id') id: string) {
-    return this.preguntasService.moveDown(+id);
+  async moveDown(@Param('id', ParseIntPipe) id: number) {
+    await this.guardQuestion(id);
+    return this.preguntasService.moveDown(id);
   }
 }

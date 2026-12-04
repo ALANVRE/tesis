@@ -10,6 +10,7 @@ import {
   Delete,
   ParseIntPipe,
 } from '@nestjs/common';
+import { assertUnpublishedAccess } from './questionnaire-revisions.service';
 import { TestsService } from './tests.service';
 import { CreateTestDto } from './dto/create-test.dto';
 import { UpdateTestDto } from './dto/update-test.dto';
@@ -46,11 +47,17 @@ export class TestsController {
   ) {
     if (user.rol === 'admin') return this.testsService.findPreguntas(id);
 
-    const test = await this.testsService.assertStudentAccess(id, user);
-    const questions = await this.testsService.findPreguntas(id);
+    const { test, questions } = await this.testsService.studentCatalog(
+      id,
+      user,
+    );
     try {
       const catalog = prepareCatalog(id, test.tipo, questions);
       response.setHeader('X-Catalog-Version', catalog.version);
+      response.setHeader(
+        'X-Publication-Version',
+        String(test.versionPublicada ?? 'inicial'),
+      );
     } catch (error) {
       if (!(error instanceof EvaluationError)) throw error;
       throw new ConflictException(error.message);
@@ -68,27 +75,32 @@ export class TestsController {
   @Roles(['admin'])
   @Post()
   create(@Body() createTestDto: CreateTestDto) {
+    assertUnpublishedAccess(createTestDto.tipo ?? 'CHASIDE');
     return this.testsService.create(createTestDto);
   }
 
   @Roles(['admin'])
   @Patch(':id')
-  update(
+  async update(
     @Param('id', ParseIntPipe) id: number,
     @Body() updateTestDto: UpdateTestDto,
   ) {
+    await this.testsService.assertLegacyEditable(id);
+    if (updateTestDto.tipo) assertUnpublishedAccess(updateTestDto.tipo);
     return this.testsService.update(id, updateTestDto);
   }
 
   @Roles(['admin'])
   @Patch(':id/toggle')
-  toggle(@Param('id', ParseIntPipe) id: number) {
+  async toggle(@Param('id', ParseIntPipe) id: number) {
+    await this.testsService.assertLegacyEditable(id);
     return this.testsService.toggleActivo(id);
   }
 
   @Roles(['admin'])
   @Delete(':id')
-  remove(@Param('id', ParseIntPipe) id: number) {
+  async remove(@Param('id', ParseIntPipe) id: number) {
+    await this.testsService.assertLegacyEditable(id);
     return this.testsService.remove(id);
   }
 }

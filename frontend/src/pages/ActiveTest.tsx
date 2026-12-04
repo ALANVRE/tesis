@@ -3,6 +3,7 @@ import axios from 'axios';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useTests } from '../context/TestContext';
 import { useToast } from '../components/Toast';
+import { Confirm } from '../components/Interface';
 import { CountdownTimer } from '../components/CountdownTimer';
 import api, { permissionError } from '../services/api';
 import type { Pregunta } from '../types';
@@ -26,6 +27,7 @@ const ActiveEvaluation = () => {
   const [tiempoAgotado, setTiempoAgotado] = useState(false);
   const [deadline, setDeadline] = useState<number>();
   const [versionCatalogo, setVersionCatalogo] = useState('');
+  const [versionPublicada, setVersionPublicada] = useState<number | null>(null);
   const [attemptId, setAttemptId] = useState<string>();
   const [isStarting, setIsStarting] = useState(false);
   const startPending = useRef(false);
@@ -40,6 +42,8 @@ const ActiveEvaluation = () => {
     const controller = new AbortController();
     void api.get<Pregunta[]>(`/tests/${id}/preguntas`, { signal: controller.signal })
       .then(res => {
+        const edition = Number(res.headers['x-publication-version']);
+        setVersionPublicada(Number.isSafeInteger(edition) && edition > 0 ? edition : null);
         const version = res.headers['x-catalog-version'];
         if (typeof version !== 'string' || !/^[a-f0-9]{64}$/.test(version) ||
             !Array.isArray(res.data) || res.data.length === 0) {
@@ -163,7 +167,7 @@ const ActiveEvaluation = () => {
     startPending.current = true;
     setIsStarting(true);
     try {
-      const startedId = await iniciarEvaluacion(Number(id), versionCatalogo);
+      const startedId = await iniciarEvaluacion(Number(id), versionCatalogo, versionPublicada);
       setAttemptId(startedId);
       setDeadline(Date.now() + minutes * 60_000);
       setMostrarInstrucciones(false);
@@ -182,7 +186,7 @@ const ActiveEvaluation = () => {
 
   if (tiempoAgotado) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-gray-50 to-blue-50">
+      <div className="min-h-screen flex items-center justify-center bg-[#f4f6f3]">
         <div className="text-center p-8">
           <div className="w-20 h-20 mx-auto bg-yellow-100 rounded-full flex items-center justify-center mb-6">
             <svg className="w-10 h-10 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -215,7 +219,7 @@ const ActiveEvaluation = () => {
 
   if (cargandoPreguntas || cargandoEvaluaciones) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-gray-50 to-blue-50">
+      <div className="min-h-screen flex items-center justify-center bg-[#f4f6f3]">
         <div className="flex flex-col items-center gap-4">
           <div className="animate-spin h-10 w-10 border-4 border-blue-600 border-t-transparent rounded-full" role="status">
             <span className="sr-only">Cargando preguntas...</span>
@@ -232,7 +236,7 @@ const ActiveEvaluation = () => {
 
   if (showReview) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-gray-50 to-blue-50">
+      <div className="min-h-screen bg-[#f4f6f3]">
         <header className="bg-white shadow-sm p-4 border-b border-gray-200 sticky top-0 z-20">
           <div className="max-w-3xl mx-auto flex items-center justify-between">
             <div>
@@ -291,7 +295,7 @@ const ActiveEvaluation = () => {
           ))}
         </main>
         <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 p-4 shadow-2xl">
-          <div className="max-w-3xl mx-auto flex justify-between items-center">
+          <div className="max-w-3xl mx-auto flex flex-wrap gap-2 justify-between items-center">
             <button
               onClick={() => setShowReview(false)}
               className="px-6 py-3 bg-gray-100 text-gray-700 rounded-xl font-semibold hover:bg-gray-200 transition-colors"
@@ -304,7 +308,7 @@ const ActiveEvaluation = () => {
               <button
                 onClick={() => setShowConfirm(true)}
                 disabled={isSubmitting || catalogoObsoleto}
-                className="px-8 py-3 bg-gradient-to-r from-green-600 to-green-500 text-white rounded-xl font-bold hover:from-green-700 hover:to-green-600 disabled:opacity-50 shadow-lg transition-all"
+                className="px-3 sm:px-8 py-3 bg-gradient-to-r from-green-600 to-green-500 text-white rounded-xl font-bold hover:from-green-700 hover:to-green-600 disabled:opacity-50 shadow-lg transition-all"
               >
                 {isSubmitting ? 'Enviando...' : 'Confirmar y Enviar'}
               </button>
@@ -312,45 +316,17 @@ const ActiveEvaluation = () => {
           </div>
         </div>
 
-        {showConfirm && (
-          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-            <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl animate-fade-in-up">
-              <div className="text-center mb-6">
-                <div className="w-16 h-16 mx-auto bg-yellow-100 rounded-full flex items-center justify-center mb-4">
-                  <svg className="w-8 h-8 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                  </svg>
-                </div>
-                <h2 className="text-xl font-bold text-gray-800">¿Finalizar evaluación?</h2>
-                <p className="text-gray-500 mt-2 text-sm">
-                  Una vez enviado no podrás modificar tus respuestas.
-                </p>
-              </div>
-              <div className="flex gap-3">
-                <button
-                  onClick={() => setShowConfirm(false)}
-                  className="flex-1 px-4 py-3 text-gray-600 hover:bg-gray-100 rounded-xl font-medium transition-colors"
-                >
-                  Cancelar
-                </button>
-                <button
-                  onClick={handleConfirmSubmit}
-                  disabled={isSubmitting || catalogoObsoleto}
-                  className="flex-1 px-4 py-3 bg-green-600 text-white rounded-xl font-bold hover:bg-green-700 disabled:opacity-50 transition-colors"
-                >
-                  {isSubmitting ? 'Enviando...' : 'Sí, finalizar'}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+        {showConfirm && <Confirm title="¿Finalizar evaluación?" confirm="Sí, finalizar" busy={isSubmitting}
+          onClose={() => setShowConfirm(false)} onConfirm={() => void handleConfirmSubmit()}>
+          Una vez enviado el resultado, las respuestas quedan registradas.
+        </Confirm>}
       </div>
     );
   }
 
   if (mostrarInstrucciones) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-gray-50 to-blue-50 p-4">
+      <div className="min-h-screen flex items-center justify-center bg-[#f4f6f3] p-4">
         <div className="bg-white rounded-2xl shadow-xl border border-gray-200 w-full max-w-lg overflow-hidden animate-fade-in-up">
           <div className="bg-gradient-to-r from-blue-700 to-indigo-600 p-6 text-white">
             <h1 className="text-2xl font-bold">{test?.nombre || 'Evaluación'}</h1>
@@ -370,6 +346,7 @@ const ActiveEvaluation = () => {
               </div>
             </div>
 
+            {test?.instrucciones && <p className="panel whitespace-pre-wrap">{test.instrucciones}</p>}
             <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
               <h3 className="text-sm font-bold text-amber-800 flex items-center gap-2 mb-2">
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -418,7 +395,7 @@ const ActiveEvaluation = () => {
 
   if (!pregunta) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-gray-50 to-blue-50">
+      <div className="min-h-screen flex items-center justify-center bg-[#f4f6f3]">
         <div className="flex flex-col items-center gap-4">
           <div className="animate-spin h-10 w-10 border-4 border-blue-600 border-t-transparent rounded-full" role="status">
             <span className="sr-only">Cargando preguntas...</span>
@@ -434,7 +411,7 @@ const ActiveEvaluation = () => {
   const teclas = esGHQ28 ? '1 / 2 / 3 / 4' : '1 / 2';
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-50 to-blue-50 flex flex-col" ref={mainRef}>
+    <div className="min-h-screen bg-[#f4f6f3] flex flex-col" ref={mainRef}>
       <header className="bg-white shadow-sm border-b border-gray-200 sticky top-0 z-20">
         <div className="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-4">
@@ -457,13 +434,15 @@ const ActiveEvaluation = () => {
       </header>
 
       <div className="max-w-4xl mx-auto w-full px-4 pt-4">
+        <h1 className="font-semibold mb-2 sm:sr-only">{test?.nombre || 'Evaluación'}</h1>
+        <p className="text-sm text-gray-700 mb-2">{preguntasRespondidas} respondidas · {totalPreguntas - preguntasRespondidas} pendientes</p>
         <div className="flex items-center gap-2 mb-1">
           <span className="text-xs font-semibold text-gray-500">PROGRESO</span>
-          <span className="text-xs text-gray-400 ml-auto">Pregunta {numPregunta} de {totalPreguntas}</span>
+          <span className="text-xs text-gray-600 ml-auto">Pregunta {numPregunta} de {totalPreguntas}</span>
         </div>
-        <div className="w-full bg-gray-200 rounded-full h-2.5 mb-6" role="progressbar" aria-valuenow={progreso} aria-valuemin={0} aria-valuemax={100}>
+        <div className="w-full bg-gray-200 rounded-full h-2.5 mb-6" role="progressbar" aria-valuenow={progreso} aria-valuemin={0} aria-valuemax={100} aria-label="Progreso de la evaluación">
           <div
-            className="bg-gradient-to-r from-blue-600 to-indigo-500 h-2.5 rounded-full transition-all duration-500 ease-out"
+            className="bg-gradient-to-r from-[#16654e] to-[#42a177] h-2.5 rounded-full transition-all duration-500 ease-out"
             style={{ width: `${progreso}%` }}
           />
         </div>
@@ -479,7 +458,8 @@ const ActiveEvaluation = () => {
                     ? 'bg-green-100 text-green-700 border-green-300 hover:bg-green-200'
                     : 'bg-gray-100 text-gray-400 border-gray-200 hover:bg-gray-200'
               }`}
-              aria-label={`Ir a pregunta ${i + 1}`}
+              aria-label={`Ir a pregunta ${i + 1}: ${respuestas[preguntas[i].id] ? 'respondida' : 'pendiente'}`}
+              aria-current={i === preguntaActual ? 'step' : undefined}
             >
               {i + 1}
             </button>
@@ -491,7 +471,7 @@ const ActiveEvaluation = () => {
         <div className="bg-white w-full max-w-3xl rounded-2xl shadow-lg border border-gray-100 p-8 animate-fade-in-up">
           <div className="mb-10">
             <div className="flex items-center gap-3 mb-6">
-              <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center text-sm font-bold shadow-md">
+              <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#16654e] to-[#2c8b69] text-white flex items-center justify-center text-sm font-bold shadow-md">
                 {numPregunta}
               </span>
               <h2 className="text-xl font-bold text-gray-800">{pregunta.texto}</h2>
@@ -504,11 +484,7 @@ const ActiveEvaluation = () => {
                   <button
                     key={index}
                     onClick={() => handleSeleccionarOpcion(opcion)}
-                    className={`w-full flex items-center gap-4 p-4 rounded-xl border-2 transition-all duration-150 ${
-                      seleccionada
-                        ? 'border-blue-600 bg-blue-50 text-blue-900 font-semibold shadow-sm'
-                        : 'border-gray-200 hover:border-blue-300 hover:bg-gray-50 text-gray-700'
-                    }`}
+                    className="option w-full flex items-center gap-4"
                     aria-pressed={seleccionada}
                   >
                     <span className={`w-7 h-7 rounded-full border-2 flex items-center justify-center shrink-0 transition-all ${

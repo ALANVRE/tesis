@@ -1,4 +1,5 @@
 import contract from './schema-contract.pg17.json';
+import editions from './questionnaire-schema.pg17.json';
 import {
   assertLegacyRelations,
   checkDatabaseSchema,
@@ -37,6 +38,15 @@ describe('schema compatibility diagnostics', () => {
     const tables = { ...contract.legacy, ...contract.changes };
     await expect(
       checkDatabaseSchema(db(tables, [initial, final])),
+    ).resolves.toBe('fase4');
+    const publication = {
+      name: 'QuestionnairePublications1760000002000',
+      timestamp: '1760000002000',
+    };
+    await expect(
+      checkDatabaseSchema(
+        db({ ...tables, ...editions }, [initial, final, publication]),
+      ),
     ).resolves.toBe('listo');
     await expect(
       checkDatabaseSchema(db(tables, [final, initial])),

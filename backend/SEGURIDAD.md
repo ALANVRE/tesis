@@ -12,7 +12,8 @@ Las rutas de esta tabla tienen el prefijo `/api`. Las rutas protegidas devuelven
 | `GET /tests/available` | 401 | 403 | Solo asignados |
 | `GET /tests/:id`, `GET /tests/:id/preguntas` | 401 | Sí | Solo asignados |
 | `GET /preguntas?testId=…`, `GET /preguntas/:id` | 401 | Sí | 403 |
-| `POST /preguntas`, `POST /preguntas/bulk`, `PATCH /preguntas/:id`, `DELETE /preguntas/:id`, `DELETE /preguntas/test/:testId`, `POST /preguntas/:id/move-up`, `POST /preguntas/:id/move-down` | 401 | Sí | 403 |
+| `POST /preguntas`, `PATCH /preguntas/:id`, `DELETE /preguntas/:id`, `DELETE /preguntas/test/:testId`, `POST /preguntas/:id/move-up`, `POST /preguntas/:id/move-down` | 401 | Sí | 403 |
+| `POST /preguntas/bulk` | 401 | Retirado (410) | 403 |
 | `GET /grupos`, `POST /grupos`, `GET /grupos/:id`, `PATCH /grupos/:id`, `DELETE /grupos/:id`, `GET /grupos/:id/students`, `GET /grupos/:id/tests` | 401 | Sí | 403 |
 | `POST /grupos/assignments`, `GET /grupos/assignments/:testId`, `DELETE /grupos/assignments/:assignmentId`, `DELETE /grupos/assignments/test/:testId` | 401 | Sí | 403 |
 | `GET /resultados` | 401 | Sí | 403 |

@@ -1,9 +1,13 @@
 import {
   Entity,
+  ManyToOne,
+  JoinColumn,
   Column,
   PrimaryGeneratedColumn,
   CreateDateColumn,
 } from 'typeorm';
+
+import { EvaluationAttempt } from './evaluation-attempt.entity';
 
 @Entity('resultados')
 export class Resultado {
@@ -30,6 +34,10 @@ export class Resultado {
 
   @Column({ type: 'uuid', nullable: true, unique: true })
   attemptId: string | null;
+
+  @ManyToOne(() => EvaluationAttempt)
+  @JoinColumn({ name: 'attemptId' })
+  intento?: EvaluationAttempt | null;
 
   @CreateDateColumn()
   fechaFinalizacion: Date;

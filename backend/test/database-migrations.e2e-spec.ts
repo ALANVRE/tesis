@@ -147,11 +147,38 @@ describe('PostgreSQL migrations (e2e)', () => {
       'migraciones pendientes',
     );
     expect(await hasMigrationTable()).toBe(false);
-    await expect(migrateDatabase(db)).resolves.toHaveLength(2);
+    await expect(migrateDatabase(db)).resolves.toHaveLength(3);
     await expect(migrateDatabase(db)).resolves.toEqual([]);
     await expect(checkDatabaseSchema(db.manager)).resolves.toBe('listo');
     const appConnection = await openCheckedDataSource(db.options);
     await appConnection.destroy();
+  });
+
+  it('migrates a Phase 4 database incrementally without rewriting historical data', async () => {
+    const old = new DataSource({
+      ...db.options,
+      migrations: Object.values(databaseOptions().migrations ?? {}).slice(0, 2),
+    });
+    await old.initialize();
+    try {
+      expect(await old.runMigrations()).toHaveLength(2);
+    } finally {
+      await old.destroy();
+    }
+    await addLegacyResult();
+    const historical = await db.query<Array<Record<string, unknown>>>(
+      'SELECT * FROM resultados',
+    );
+    await expect(verifyMigrationSource(db)).resolves.toBe('fase4');
+    await expect(openCheckedDataSource(db.options)).rejects.toThrow(
+      'migraciones pendientes',
+    );
+    const applied = await migrateDatabase(db);
+    expect(applied.map((row) => row.name)).toEqual([
+      'QuestionnairePublications1760000002000',
+    ]);
+    expect(await db.query('SELECT * FROM resultados')).toEqual(historical);
+    await expect(verifyMigrationSource(db)).resolves.toBe('listo');
   });
 
   it('preserves a historical result for a retired questionnaire when adopting a legacy schema', async () => {
@@ -163,7 +190,7 @@ describe('PostgreSQL migrations (e2e)', () => {
       'migraciones pendientes',
     );
     expect(await hasMigrationTable()).toBe(false);
-    await expect(migrateDatabase(db)).resolves.toHaveLength(2);
+    await expect(migrateDatabase(db)).resolves.toHaveLength(3);
     expect(await db.query('SELECT * FROM resultados')).toEqual(
       (before as Array<Record<string, unknown>>).map((row) => ({
         ...row,
@@ -252,7 +279,7 @@ describe('PostgreSQL migrations (e2e)', () => {
     await expect(checkDatabaseSchema(db.manager)).resolves.toBe('vacio');
     expect(await hasMigrationTable()).toBe(false);
     await db.query('DROP EVENT TRIGGER fail_test_migration');
-    await expect(migrateDatabase(db)).resolves.toHaveLength(2);
+    await expect(migrateDatabase(db)).resolves.toHaveLength(3);
   });
 
   it('restores a custom-format backup to an isolated database and retains constraints and sequences', async () => {
@@ -290,7 +317,7 @@ describe('PostgreSQL migrations (e2e)', () => {
         backupFile,
       ]);
       await expect(verifyMigrationSource(restored)).resolves.toBe('heredado');
-      await expect(migrateDatabase(restored)).resolves.toHaveLength(2);
+      await expect(migrateDatabase(restored)).resolves.toHaveLength(3);
       expect(
         await restored.query('SELECT id, "attemptId" FROM resultados'),
       ).toEqual([{ id: 1, attemptId: null }]);

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   ForbiddenException,
   Injectable,
@@ -11,7 +12,9 @@ import { Repository, In, QueryFailedError } from 'typeorm';
 import type { EntityManager } from 'typeorm';
 import chasideQuestions from '../resultados/data/chaside_questions.json';
 import ghqQuestions from '../resultados/data/ghq28_questions.json';
+import { EvaluationCatalog } from '../resultados/entities/evaluation-catalog.entity';
 import { Test } from './entities/test.entity';
+import { assertUnpublishedAccess } from './questionnaire-revisions.service';
 import { CreateTestDto } from './dto/create-test.dto';
 import { UpdateTestDto } from './dto/update-test.dto';
 import { TestAssignment } from '../grupos/entities/test-assignment.entity';
@@ -65,12 +68,15 @@ export class TestsService implements OnModuleInit {
     for (const testData of testsBase) {
       try {
         const existing = await this.testsRepository.findOne({
-          where: { nombre: testData.nombre },
+          where: { tipo: testData.tipo },
+          order: { id: 'ASC' },
         });
         const test = existing ?? (await this.testsRepository.save(testData));
         if (
           test.tipo === testData.tipo &&
-          (await this.countPreguntas(test.id)) === 0
+          test.versionPublicada === null &&
+          (await this.countPreguntas(test.id)) === 0 &&
+          !(await this.hasHistoricalCatalog(test.id))
         ) {
           await this.seedPreguntas(
             test.id,
@@ -109,7 +115,13 @@ export class TestsService implements OnModuleInit {
   }
 
   findAll() {
-    return this.testsRepository.find({ order: { id: 'ASC' } });
+    return this.testsRepository.query<
+      Array<Test & { versionFecha: Date | null }>
+    >(`
+      SELECT t.*, p."publicadoEn" AS "versionFecha" FROM tests t
+      LEFT JOIN questionnaire_publications p ON p."testId"=t.id AND p.numero=t."versionPublicada"
+      ORDER BY t.id
+    `);
   }
 
   private assignmentRecipients(student: Pick<User, 'id' | 'grupoId'>) {
@@ -180,6 +192,26 @@ export class TestsService implements OnModuleInit {
     return test;
   }
 
+  async assertLegacyEditable(id: number): Promise<void> {
+    if (!Number.isSafeInteger(id) || id < 1) {
+      throw new BadRequestException('Identificador de cuestionario inválido.');
+    }
+    const test = await this.findOne(id);
+    assertUnpublishedAccess(test.tipo);
+    if (
+      test.versionPublicada !== null ||
+      (await this.hasHistoricalCatalog(id))
+    ) {
+      throw new ConflictException(
+        'El cuestionario tiene versiones registradas.',
+      );
+    }
+  }
+
+  private hasHistoricalCatalog(testId: number): Promise<boolean> {
+    return this.testsRepository.manager.existsBy(EvaluationCatalog, { testId });
+  }
+
   async update(id: number, updateTestDto: UpdateTestDto) {
     const test = await this.findOne(id);
     Object.assign(test, updateTestDto);
@@ -208,6 +240,17 @@ export class TestsService implements OnModuleInit {
     const test = await this.findOne(id);
     test.activo = !test.activo;
     return this.testsRepository.save(test);
+  }
+
+  studentCatalog(id: number, student: Pick<User, 'id' | 'grupoId'>) {
+    return this.testsRepository.manager.transaction(async (manager) => {
+      const test = await this.assertStudentAccess(id, student, manager);
+      const questions = await manager.find(Pregunta, {
+        where: { testId: id },
+        order: { orden: 'ASC', id: 'ASC' },
+      });
+      return { test, questions };
+    });
   }
 
   async findPreguntas(id: number) {

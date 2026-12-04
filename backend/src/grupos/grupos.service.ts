@@ -1,6 +1,6 @@
 import { Injectable, Logger, NotFoundException, BadRequestException, OnModuleInit } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { Grupo } from './entities/grupo.entity';
 import { TestAssignment } from './entities/test-assignment.entity';
 import { User } from '../auth/entities/user.entity';
@@ -118,47 +118,47 @@ export class GruposService implements OnModuleInit {
       }));
   }
 
-  async assignTest(assignDto: AssignTestDto) {
-    const hasGroups = assignDto.grupoIds && assignDto.grupoIds.length > 0;
-    const hasStudents = assignDto.estudianteIds && assignDto.estudianteIds.length > 0;
-
-    if (!hasGroups && !hasStudents) {
-      throw new BadRequestException('Debes especificar al menos un grupo o un estudiante');
+  async assignTest({ testId, grupoIds, estudianteIds }: AssignTestDto) {
+    const groups = [...new Set(grupoIds ?? [])];
+    const students = [...new Set(estudianteIds ?? [])];
+    if (!groups.length && !students.length) {
+      throw new BadRequestException(
+        'Debes especificar al menos un grupo o un estudiante',
+      );
     }
-
-    const created: TestAssignment[] = [];
-
-    if (hasGroups) {
-      for (const grupoId of assignDto.grupoIds!) {
-        const existing = await this.assignmentsRepository.findOne({
-          where: { testId: assignDto.testId, grupoId },
-        });
-        if (!existing) {
-          const assignment = this.assignmentsRepository.create({
-            testId: assignDto.testId,
-            grupoId,
-          });
-          created.push(await this.assignmentsRepository.save(assignment));
-        }
+    return this.assignmentsRepository.manager.transaction(async (manager) => {
+      const test = await manager.findOne(Test, {
+        where: { id: testId },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!test) throw new NotFoundException('El cuestionario no existe');
+      if (
+        groups.length &&
+        (await manager.countBy(Grupo, { id: In(groups) })) !== groups.length
+      ) {
+        throw new BadRequestException('Hay grupos que no existen');
       }
-    }
-
-    if (hasStudents) {
-      for (const estudianteId of assignDto.estudianteIds!) {
-        const existing = await this.assignmentsRepository.findOne({
-          where: { testId: assignDto.testId, estudianteId },
-        });
-        if (!existing) {
-          const assignment = this.assignmentsRepository.create({
-            testId: assignDto.testId,
-            estudianteId,
-          });
-          created.push(await this.assignmentsRepository.save(assignment));
-        }
+      if (
+        students.length &&
+        (await manager.countBy(User, { id: In(students), rol: 'student' })) !==
+          students.length
+      ) {
+        throw new BadRequestException(
+          'Los destinatarios deben ser estudiantes existentes',
+        );
       }
-    }
-
-    return { created: created.length, assignments: created };
+      const assigned = await manager.findBy(TestAssignment, { testId });
+      const pending = [
+        ...groups
+          .filter((id) => !assigned.some((row) => row.grupoId === id))
+          .map((grupoId) => ({ testId, grupoId })),
+        ...students
+          .filter((id) => !assigned.some((row) => row.estudianteId === id))
+          .map((estudianteId) => ({ testId, estudianteId })),
+      ];
+      const assignments = await manager.save(TestAssignment, pending);
+      return { created: assignments.length, assignments };
+    });
   }
 
   async getTestAssignments(testId: number) {

@@ -6,10 +6,31 @@ import { Test } from './entities/test.entity';
 import { TestAssignment } from '../grupos/entities/test-assignment.entity';
 import { Pregunta } from '../preguntas/entities/pregunta.entity';
 
+import {
+  QuestionnaireDraft,
+  QuestionnairePublication,
+} from './entities/questionnaire-revision.entity';
+import { QuestionnaireRevisionsController } from './questionnaire-revisions.controller';
+import { QuestionnaireRevisionsService } from './questionnaire-revisions.service';
+
+import { QuestionnaireSummaryController } from './questionnaire-summary.controller';
+
 @Module({
-  imports: [TypeOrmModule.forFeature([Test, TestAssignment, Pregunta])],
-  controllers: [TestsController],
-  providers: [TestsService],
+  imports: [
+    TypeOrmModule.forFeature([
+      Test,
+      TestAssignment,
+      Pregunta,
+      QuestionnaireDraft,
+      QuestionnairePublication,
+    ]),
+  ],
+  controllers: [
+    TestsController,
+    QuestionnaireRevisionsController,
+    QuestionnaireSummaryController,
+  ],
+  providers: [TestsService, QuestionnaireRevisionsService],
   exports: [TestsService],
 })
 export class TestsModule {}
