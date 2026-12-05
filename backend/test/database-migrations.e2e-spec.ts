@@ -53,6 +53,18 @@ describe('PostgreSQL migrations (e2e)', () => {
     }
   }
 
+  async function migrateToPhase4() {
+    const old = await new DataSource({
+      ...db.options,
+      migrations: Object.values(databaseOptions().migrations ?? {}).slice(0, 2),
+    }).initialize();
+    try {
+      expect(await old.runMigrations()).toHaveLength(2);
+    } finally {
+      await old.destroy();
+    }
+  }
+
   async function addLegacyResult() {
     await db.query(`
       INSERT INTO resultados (estudiante, "testId", "testNombre", respuestas, "perfilVocacional")
@@ -155,16 +167,7 @@ describe('PostgreSQL migrations (e2e)', () => {
   });
 
   it('migrates a Phase 4 database incrementally without rewriting historical data', async () => {
-    const old = new DataSource({
-      ...db.options,
-      migrations: Object.values(databaseOptions().migrations ?? {}).slice(0, 2),
-    });
-    await old.initialize();
-    try {
-      expect(await old.runMigrations()).toHaveLength(2);
-    } finally {
-      await old.destroy();
-    }
+    await migrateToPhase4();
     await addLegacyResult();
     const historical = await db.query<Array<Record<string, unknown>>>(
       'SELECT * FROM resultados',
@@ -261,6 +264,57 @@ describe('PostgreSQL migrations (e2e)', () => {
     );
   });
 
+  it.each([
+    [
+      'changed instrument allowlist',
+      `ALTER TABLE evaluation_catalogs DROP CONSTRAINT evaluation_catalogs_instrumento_check,
+        ADD CHECK (instrumento::text = ANY (ARRAY[('CHASIDE'::varchar)::text, ('OTHER'::varchar)::text]))`,
+      'Restricciones incompatibles en evaluation_catalogs',
+    ],
+    [
+      'missing instrument check',
+      'ALTER TABLE evaluation_catalogs DROP CONSTRAINT evaluation_catalogs_instrumento_check',
+      'Restricciones incompatibles en evaluation_catalogs',
+    ],
+    [
+      'unvalidated instrument check in the restored form',
+      `ALTER TABLE evaluation_catalogs DROP CONSTRAINT evaluation_catalogs_instrumento_check,
+        ADD CHECK (instrumento::text = ANY (ARRAY[('CHASIDE'::varchar)::text, ('GHQ28'::varchar)::text])) NOT VALID`,
+      'Restricciones incompatibles en evaluation_catalogs',
+    ],
+    [
+      'changed foreign key delete action',
+      `ALTER TABLE test_assignments DROP CONSTRAINT "test_assignments_testId_fkey",
+        ADD FOREIGN KEY ("testId") REFERENCES tests(id) ON DELETE RESTRICT`,
+      'Restricciones incompatibles en test_assignments',
+    ],
+    [
+      'missing unique constraint',
+      'ALTER TABLE users DROP CONSTRAINT users_email_key',
+      'Restricciones incompatibles en users',
+    ],
+    [
+      'incorrect sequence',
+      'ALTER SEQUENCE users_id_seq INCREMENT BY 2',
+      'users.id',
+    ],
+    [
+      'missing migration entry',
+      "DELETE FROM migrations WHERE name = 'EvaluationAttempts1760000001000'",
+      'desordenadas',
+    ],
+    [
+      'out-of-order migration entries',
+      'UPDATE migrations SET id = 10 - id',
+      'desordenadas',
+    ],
+  ])('rejects a Phase 5 schema with %s', async (_description, sql, problem) => {
+    await migrateDatabase(db);
+    await db.query(sql);
+    await expect(verifyMigrationSource(db)).rejects.toThrow(problem);
+    await expect(openCheckedDataSource(db.options)).rejects.toThrow(problem);
+  });
+
   it('rolls back the baseline DDL and history when creating the second migration fails', async () => {
     await db.query(`
       CREATE FUNCTION fail_test_migration() RETURNS event_trigger LANGUAGE plpgsql AS $$
@@ -282,59 +336,75 @@ describe('PostgreSQL migrations (e2e)', () => {
     await expect(migrateDatabase(db)).resolves.toHaveLength(3);
   });
 
-  it('restores a custom-format backup to an isolated database and retains constraints and sequences', async () => {
-    await legacy();
-    await addLegacyResult();
-    await db.query("INSERT INTO grupos (nombre) VALUES ('Grupo sintético')");
-    const backupFile = '/tmp/tesis-fixture.dump';
-    const origin = db.options.database as string;
-    const destination = 'fixture_' + ++caseNumber;
-    const restored = await createDatabase(destination);
-    try {
-      await run('docker', [
-        'exec',
-        container,
-        'pg_dump',
-        '-U',
-        user,
-        '-d',
-        origin,
-        '--format=custom',
-        '--file',
-        backupFile,
-      ]);
-      await run('docker', [
-        'exec',
-        container,
-        'pg_restore',
-        '-U',
-        user,
-        '-d',
-        destination,
-        '--single-transaction',
-        '--exit-on-error',
-        '--no-owner',
-        backupFile,
-      ]);
-      await expect(verifyMigrationSource(restored)).resolves.toBe('heredado');
-      await expect(migrateDatabase(restored)).resolves.toHaveLength(3);
-      expect(
-        await restored.query('SELECT id, "attemptId" FROM resultados'),
-      ).toEqual([{ id: 1, attemptId: null }]);
-      expect(
-        await restored.query(
-          "INSERT INTO grupos (nombre) VALUES ('Otro sintético') RETURNING id",
-        ),
-      ).toEqual([{ id: 2 }]);
-      await expect(
-        restored.query('INSERT INTO test_assignments ("testId") VALUES (999)'),
-      ).rejects.toMatchObject({ driverError: { code: '23503' } });
-      await expect(
-        restored.query(`INSERT INTO resultados (estudiante, "testId", "testNombre", respuestas, "attemptId")
+  it.each([
+    ['heredado', 3],
+    ['fase4', 1],
+    ['listo', 0],
+  ] as const)(
+    'restores a custom-format backup from %s without schema changes',
+    async (state, pending) => {
+      if (state === 'heredado') await legacy();
+      else if (state === 'fase4') await migrateToPhase4();
+      else await migrateDatabase(db);
+      await expect(verifyMigrationSource(db)).resolves.toBe(state);
+      await addLegacyResult();
+      await db.query("INSERT INTO grupos (nombre) VALUES ('Grupo sintético')");
+      const backupFile = '/tmp/tesis-fixture.dump';
+      const origin = db.options.database as string;
+      const destination = 'fixture_' + ++caseNumber;
+      const restored = await createDatabase(destination);
+      try {
+        await run('docker', [
+          'exec',
+          container,
+          'pg_dump',
+          '-U',
+          user,
+          '-d',
+          origin,
+          '--format=custom',
+          '--file',
+          backupFile,
+        ]);
+        await run('docker', [
+          'exec',
+          container,
+          'pg_restore',
+          '-U',
+          user,
+          '-d',
+          destination,
+          '--single-transaction',
+          '--exit-on-error',
+          '--no-owner',
+          backupFile,
+        ]);
+        await expect(verifyMigrationSource(restored)).resolves.toBe(state);
+        await expect(migrateDatabase(restored)).resolves.toHaveLength(pending);
+        await expect(verifyMigrationSource(restored)).resolves.toBe('listo');
+        await expect(migrateDatabase(restored)).resolves.toEqual([]);
+        const appConnection = await openCheckedDataSource(restored.options);
+        await appConnection.destroy();
+        expect(
+          await restored.query('SELECT id, "attemptId" FROM resultados'),
+        ).toEqual([{ id: 1, attemptId: null }]);
+        expect(
+          await restored.query(
+            "INSERT INTO grupos (nombre) VALUES ('Otro sintético') RETURNING id",
+          ),
+        ).toEqual([{ id: 2 }]);
+        await expect(
+          restored.query(
+            'INSERT INTO test_assignments ("testId") VALUES (999)',
+          ),
+        ).rejects.toMatchObject({ driverError: { code: '23503' } });
+        await expect(
+          restored.query(`INSERT INTO resultados (estudiante, "testId", "testNombre", respuestas, "attemptId")
           VALUES ('Sintético', 999, 'Prueba', '{}', '00000000-0000-4000-8000-000000000001')`),
-      ).rejects.toMatchObject({ driverError: { code: '23503' } });
-    } finally {
-      await restored.destroy();
-    }
-  });
+        ).rejects.toMatchObject({ driverError: { code: '23503' } });
+      } finally {
+        await restored.destroy();
+      }
+    },
+  );
 });

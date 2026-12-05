@@ -22,6 +22,12 @@ const publications = {
 const knownTables = new Set(
   Object.keys(current).map((name) => name.toLowerCase()),
 );
+// PostgreSQL 17.12 can move this binary varchar-to-text array cast onto its
+// two elements when re-parsing the pg_dump definition.
+const catalogInstrumentCheck =
+  "CHECK (((instrumento)::text = ANY ((ARRAY['CHASIDE'::character varying, 'GHQ28'::character varying])::text[])))";
+const restoredCatalogInstrumentCheck =
+  "CHECK (((instrumento)::text = ANY (ARRAY[('CHASIDE'::character varying)::text, ('GHQ28'::character varying)::text])))";
 
 export class SchemaCompatibilityError extends Error {}
 
@@ -52,7 +58,15 @@ function describeDifference(
   }
   if (actualColumns.size > 0)
     differences.push(`Columnas adicionales en ${name}`);
-  if (!isSame(actual.constraints, expected.constraints))
+  const constraints =
+    name === 'evaluation_catalogs'
+      ? actual.constraints.map((constraint) =>
+          constraint.definition === restoredCatalogInstrumentCheck
+            ? { ...constraint, definition: catalogInstrumentCheck }
+            : constraint,
+        )
+      : actual.constraints;
+  if (!isSame(constraints, expected.constraints))
     differences.push(`Restricciones incompatibles en ${name}`);
   if (!isSame(actual.triggers, expected.triggers))
     differences.push(`Disparadores incompatibles en ${name}`);

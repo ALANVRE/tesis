@@ -56,6 +56,23 @@ node dist/database/migrate.js --check
 
 ## Respaldo y restauración
 
+### Compatibilidad del prechequeo tras restaurar en PostgreSQL 17.12
+
+En los ciclos de `pg_dump -Fc` y `pg_restore` de los esquemas de las fases 4.1 y 5, la única definición de restricción que cambió en `pg_get_constraintdef` fue el `CHECK` de `public.evaluation_catalogs.instrumento`.
+
+```sql
+-- Original
+CHECK (((instrumento)::text = ANY ((ARRAY['CHASIDE'::character varying, 'GHQ28'::character varying])::text[])))
+-- Restaurado
+CHECK (((instrumento)::text = ANY (ARRAY[('CHASIDE'::character varying)::text, ('GHQ28'::character varying)::text])))
+```
+
+En la segunda forma, PostgreSQL convierte los elementos a `text` al construir el arreglo. En la primera convierte el arreglo completo a `text[]`. El catálogo de PostgreSQL confirma que el cast de `varchar` a `text` es binario. El operador, el valor de la columna y los dos textos permitidos permanecen iguales. La comparación en PostgreSQL arrojó cero diferencias en 10.009 casos que incluyen los valores admitidos, variantes rechazadas y `NULL`.
+
+El prechequeo reconoce ambas definiciones literales para esa tabla y sigue exigiendo la misma lista de restricciones y el indicador de validación de cada una. Una definición desconocida, un `CHECK` no validado o un cambio de valores permitidos se rechazan. Los demás controles del esquema permanecen estrictos. La suite de integración verifica restauraciones directas de los esquemas heredado, de la Fase 4.1 y de la Fase 5, sin ajustar restricciones manualmente.
+
+### Procedimiento de respaldo
+
 Antes de actualizar una base autorizada, haz un respaldo completo y verifica que pueda restaurarse. Usa herramientas de cliente de la misma versión mayor que el servidor, o una combinación compatible comprobada previamente. La restauración verificada en esta fase usó PostgreSQL 17. Usa una cuenta con permisos de respaldo y restauración adecuados, `PGSERVICE` y un `PGPASSFILE` privado o un mecanismo de gestión de credenciales equivalente. No pases contraseñas por argumentos ni guardes respaldos, archivos de conexión ni secretos en el repositorio.
 
 En una terminal del operador, con directorio privado, destino aislado precreado y cifrado GPG:
