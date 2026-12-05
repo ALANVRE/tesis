@@ -1,78 +1,62 @@
-import { Injectable, Logger, UnauthorizedException, NotFoundException, OnModuleInit } from '@nestjs/common';
+import { isRetiredPassword } from './auth.config';
+import { Grupo } from '../grupos/entities/grupo.entity';
+import {
+  Injectable,
+  UnauthorizedException,
+  NotFoundException,
+  OnModuleInit,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { User } from './entities/user.entity';
 import { LoginDto } from './dto/login.dto';
-import { SsoDto } from './dto/sso.dto';
 
 @Injectable()
 export class AuthService implements OnModuleInit {
-  private readonly logger = new Logger(AuthService.name);
-
   constructor(
     @InjectRepository(User)
     private usersRepository: Repository<User>,
     private jwtService: JwtService,
+    @InjectRepository(Grupo)
+    private groupsRepository: Repository<Grupo>,
   ) {}
 
   async onModuleInit() {
-    await this.seedUsers();
-  }
+    const email = process.env.INITIAL_ADMIN_EMAIL;
+    const password = process.env.INITIAL_ADMIN_PASSWORD;
+    if (!email || !password) return;
+    if (await this.usersRepository.existsBy({ rol: 'admin' })) return;
 
-  private async seedUsers() {
-    try {
-      const adminExists = await this.usersRepository.findOne({ where: { rol: 'admin' } });
-      if (adminExists) {
-        this.logger.log('Ya existe un usuario admin, seed omitido');
-        return;
-      }
+    await this.usersRepository
+      .createQueryBuilder()
+      .insert()
+      .values({
+        email,
+        nombre: 'Administrador',
+        password: await bcrypt.hash(password, 12),
+        rol: 'admin',
+      })
+      .orIgnore()
+      .execute();
 
-      this.logger.log('Creando usuarios de prueba...');
-
-      const users = [
-        {
-          email: 'admin@uleam.edu.ec',
-          nombre: 'Administrador',
-          password: await bcrypt.hash('admin123', 10),
-          rol: 'admin' as const,
-        },
-        {
-          email: 'estudiante1@uleam.edu.ec',
-          nombre: 'Carlos Pérez',
-          password: await bcrypt.hash('estudiante123', 10),
-          rol: 'student' as const,
-        },
-        {
-          email: 'estudiante2@uleam.edu.ec',
-          nombre: 'María López',
-          password: await bcrypt.hash('estudiante123', 10),
-          rol: 'student' as const,
-        },
-      ];
-
-      for (const userData of users) {
-        const exists = await this.usersRepository.findOne({ where: { email: userData.email } });
-        if (!exists) {
-          const user = this.usersRepository.create(userData);
-          await this.usersRepository.save(user);
-          this.logger.log(`Usuario creado: ${userData.email} (${userData.rol})`);
-        }
-      }
-
-      this.logger.log('Seed de usuarios completado');
-    } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : String(err);
-      this.logger.error(`Error en seed de usuarios: ${msg}`);
+    if (!(await this.usersRepository.existsBy({ rol: 'admin' }))) {
+      throw new Error('El correo de inicialización ya pertenece a otra cuenta');
     }
   }
 
   async login(loginDto: LoginDto) {
+    if (
+      Buffer.byteLength(loginDto.password) > 72 ||
+      isRetiredPassword(loginDto.password)
+    ) {
+      throw new UnauthorizedException('Credenciales inválidas');
+    }
     const user = await this.usersRepository.findOne({
       where: { email: loginDto.email },
     });
-    if (!user) {
+    if (!user || (user.rol !== 'admin' && user.rol !== 'student')) {
       throw new UnauthorizedException('Credenciales inválidas');
     }
 
@@ -87,34 +71,9 @@ export class AuthService implements OnModuleInit {
     return this.generateToken(user);
   }
 
-  async sso(ssoDto: SsoDto) {
-    const email = ssoDto.email ?? `estudiante-${Date.now()}@uleam.edu.ec`;
-    let user = await this.usersRepository.findOne({ where: { email } });
-
-    if (!user) {
-      const defaultPassword = await bcrypt.hash('uleam2024', 10);
-      user = this.usersRepository.create({
-        email,
-        nombre: ssoDto.nombre ?? 'Estudiante',
-        password: defaultPassword,
-        rol: 'student',
-        grupoId: ssoDto.grupoId,
-      });
-      user = await this.usersRepository.save(user);
-    } else if (ssoDto.grupoId && !user.grupoId) {
-      user.grupoId = ssoDto.grupoId;
-      user = await this.usersRepository.save(user);
-    }
-
-    return this.generateToken(user);
-  }
-
   private generateToken(user: User) {
     const payload = {
       sub: user.id,
-      email: user.email,
-      rol: user.rol,
-      grupoId: user.grupoId,
     };
 
     return {
@@ -133,7 +92,7 @@ export class AuthService implements OnModuleInit {
       where: { rol: 'student' },
       order: { nombre: 'ASC' },
     });
-    return students.map(s => ({
+    return students.map((s) => ({
       id: s.id,
       nombre: s.nombre,
       email: s.email,
@@ -142,10 +101,26 @@ export class AuthService implements OnModuleInit {
   }
 
   async assignStudentToGroup(studentId: number, grupoId: number | null) {
-    const student = await this.usersRepository.findOne({ where: { id: studentId } });
-    if (!student) throw new NotFoundException(`Estudiante con ID ${studentId} no encontrado`);
+    const student = await this.usersRepository.findOne({
+      where: { id: studentId, rol: 'student' },
+    });
+    if (!student)
+      throw new NotFoundException(
+        `Estudiante con ID ${studentId} no encontrado`,
+      );
+    if (
+      grupoId !== null &&
+      !(await this.groupsRepository.existsBy({ id: grupoId }))
+    ) {
+      throw new NotFoundException('Grupo no encontrado');
+    }
     student.grupoId = grupoId;
     await this.usersRepository.save(student);
-    return { id: student.id, nombre: student.nombre, email: student.email, grupoId: student.grupoId };
+    return {
+      id: student.id,
+      nombre: student.nombre,
+      email: student.email,
+      grupoId: student.grupoId,
+    };
   }
 }

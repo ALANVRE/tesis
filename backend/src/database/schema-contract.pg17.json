@@ -1,0 +1,176 @@
+{
+  "legacy": {
+    "grupos": {
+      "kind": "r",
+      "columns": [
+        {"name": "descripcion", "type": "text", "required": false, "default": null, "ownedSequence": false},
+        {"name": "fechaCreacion", "type": "timestamp without time zone", "required": true, "default": "now()", "ownedSequence": false},
+        {"name": "id", "type": "integer", "required": true, "default": "sequence", "ownedSequence": true},
+        {"name": "nombre", "type": "character varying(150)", "required": true, "default": null, "ownedSequence": false}
+      ],
+      "constraints": [
+        {"definition": "PRIMARY KEY (id)", "valid": true}
+      ],
+      "triggers": []
+    },
+    "preguntas": {
+      "kind": "r",
+      "columns": [
+        {"name": "area", "type": "character varying(50)", "required": true, "default": null, "ownedSequence": false},
+        {"name": "id", "type": "integer", "required": true, "default": "sequence", "ownedSequence": true},
+        {"name": "opciones", "type": "json", "required": true, "default": null, "ownedSequence": false},
+        {"name": "orden", "type": "integer", "required": true, "default": "0", "ownedSequence": false},
+        {"name": "testId", "type": "integer", "required": true, "default": null, "ownedSequence": false},
+        {"name": "texto", "type": "text", "required": true, "default": null, "ownedSequence": false},
+        {"name": "tipo", "type": "character varying(50)", "required": true, "default": null, "ownedSequence": false}
+      ],
+      "constraints": [
+        {"definition": "PRIMARY KEY (id)", "valid": true}
+      ],
+      "triggers": []
+    },
+    "resultados": {
+      "kind": "r",
+      "columns": [
+        {"name": "estudiante", "type": "character varying(150)", "required": true, "default": null, "ownedSequence": false},
+        {"name": "fechaFinalizacion", "type": "timestamp without time zone", "required": true, "default": "now()", "ownedSequence": false},
+        {"name": "id", "type": "integer", "required": true, "default": "sequence", "ownedSequence": true},
+        {"name": "perfilVocacional", "type": "json", "required": false, "default": null, "ownedSequence": false},
+        {"name": "respuestas", "type": "json", "required": true, "default": null, "ownedSequence": false},
+        {"name": "testId", "type": "integer", "required": true, "default": null, "ownedSequence": false},
+        {"name": "testNombre", "type": "character varying(150)", "required": true, "default": null, "ownedSequence": false},
+        {"name": "tipo", "type": "character varying(30)", "required": false, "default": null, "ownedSequence": false}
+      ],
+      "constraints": [
+        {"definition": "PRIMARY KEY (id)", "valid": true}
+      ],
+      "triggers": []
+    },
+    "test_assignments": {
+      "kind": "r",
+      "columns": [
+        {"name": "estudianteId", "type": "integer", "required": false, "default": null, "ownedSequence": false},
+        {"name": "fechaAsignacion", "type": "timestamp without time zone", "required": true, "default": "now()", "ownedSequence": false},
+        {"name": "grupoId", "type": "integer", "required": false, "default": null, "ownedSequence": false},
+        {"name": "id", "type": "integer", "required": true, "default": "sequence", "ownedSequence": true},
+        {"name": "testId", "type": "integer", "required": true, "default": null, "ownedSequence": false}
+      ],
+      "constraints": [
+        {"definition": "FOREIGN KEY (\"estudianteId\") REFERENCES users(id) ON DELETE CASCADE", "valid": true},
+        {"definition": "FOREIGN KEY (\"grupoId\") REFERENCES grupos(id) ON DELETE CASCADE", "valid": true},
+        {"definition": "FOREIGN KEY (\"testId\") REFERENCES tests(id) ON DELETE CASCADE", "valid": true},
+        {"definition": "PRIMARY KEY (id)", "valid": true}
+      ],
+      "triggers": []
+    },
+    "tests": {
+      "kind": "r",
+      "columns": [
+        {"name": "activo", "type": "boolean", "required": true, "default": "true", "ownedSequence": false},
+        {"name": "descripcion", "type": "text", "required": true, "default": null, "ownedSequence": false},
+        {"name": "fechaCreacion", "type": "timestamp without time zone", "required": true, "default": "now()", "ownedSequence": false},
+        {"name": "id", "type": "integer", "required": true, "default": "sequence", "ownedSequence": true},
+        {"name": "nombre", "type": "character varying(150)", "required": true, "default": null, "ownedSequence": false},
+        {"name": "preguntas", "type": "integer", "required": true, "default": null, "ownedSequence": false},
+        {"name": "tiempo", "type": "character varying(50)", "required": true, "default": null, "ownedSequence": false},
+        {"name": "tipo", "type": "character varying(30)", "required": true, "default": "'CHASIDE'::character varying", "ownedSequence": false}
+      ],
+      "constraints": [
+        {"definition": "PRIMARY KEY (id)", "valid": true}
+      ],
+      "triggers": []
+    },
+    "users": {
+      "kind": "r",
+      "columns": [
+        {"name": "email", "type": "character varying(150)", "required": true, "default": null, "ownedSequence": false},
+        {"name": "fechaCreacion", "type": "timestamp without time zone", "required": true, "default": "now()", "ownedSequence": false},
+        {"name": "grupoId", "type": "integer", "required": false, "default": null, "ownedSequence": false},
+        {"name": "id", "type": "integer", "required": true, "default": "sequence", "ownedSequence": true},
+        {"name": "nombre", "type": "character varying(150)", "required": true, "default": null, "ownedSequence": false},
+        {"name": "password", "type": "character varying(255)", "required": true, "default": null, "ownedSequence": false},
+        {"name": "rol", "type": "character varying(20)", "required": true, "default": "'student'::character varying", "ownedSequence": false}
+      ],
+      "constraints": [
+        {"definition": "PRIMARY KEY (id)", "valid": true},
+        {"definition": "UNIQUE (email)", "valid": true}
+      ],
+      "triggers": []
+    }
+  },
+  "changes": {
+    "evaluation_attempts": {
+      "kind": "r",
+      "columns": [
+        {"name": "id", "type": "uuid", "required": true, "default": null, "ownedSequence": false},
+        {"name": "iniciadoEn", "type": "timestamp with time zone", "required": true, "default": "clock_timestamp()", "ownedSequence": false},
+        {"name": "studentId", "type": "integer", "required": true, "default": null, "ownedSequence": false},
+        {"name": "testId", "type": "integer", "required": true, "default": null, "ownedSequence": false},
+        {"name": "testNombre", "type": "character varying(150)", "required": true, "default": null, "ownedSequence": false},
+        {"name": "venceEn", "type": "timestamp with time zone", "required": false, "default": null, "ownedSequence": false},
+        {"name": "versionCatalogo", "type": "character varying(64)", "required": true, "default": null, "ownedSequence": false}
+      ],
+      "constraints": [
+        {"definition": "CHECK (((\"venceEn\" IS NULL) OR (\"venceEn\" > \"iniciadoEn\")))", "valid": true},
+        {"definition": "FOREIGN KEY (\"studentId\") REFERENCES users(id) ON DELETE RESTRICT", "valid": true},
+        {"definition": "FOREIGN KEY (\"testId\") REFERENCES tests(id) ON DELETE RESTRICT", "valid": true},
+        {"definition": "FOREIGN KEY (\"versionCatalogo\", \"testId\") REFERENCES evaluation_catalogs(version, \"testId\") ON DELETE RESTRICT", "valid": true},
+        {"definition": "PRIMARY KEY (id)", "valid": true},
+        {"definition": "UNIQUE (id, \"testId\")", "valid": true}
+      ],
+      "triggers": []
+    },
+    "evaluation_catalogs": {
+      "kind": "r",
+      "columns": [
+        {"name": "instrumento", "type": "character varying(30)", "required": true, "default": null, "ownedSequence": false},
+        {"name": "preguntas", "type": "jsonb", "required": true, "default": null, "ownedSequence": false},
+        {"name": "testId", "type": "integer", "required": true, "default": null, "ownedSequence": false},
+        {"name": "version", "type": "character varying(64)", "required": true, "default": null, "ownedSequence": false}
+      ],
+      "constraints": [
+        {"definition": "CHECK (((instrumento)::text = ANY ((ARRAY['CHASIDE'::character varying, 'GHQ28'::character varying])::text[])))", "valid": true},
+        {"definition": "CHECK ((jsonb_typeof(preguntas) = 'array'::text))", "valid": true},
+        {"definition": "CHECK (((version)::text ~ '^[a-f0-9]{64}$'::text))", "valid": true},
+        {"definition": "PRIMARY KEY (version)", "valid": true},
+        {"definition": "UNIQUE (version, \"testId\")", "valid": true}
+      ],
+      "triggers": [
+        {"definition": "CREATE TRIGGER protect_evaluation_catalog_rows BEFORE DELETE OR UPDATE ON public.evaluation_catalogs FOR EACH ROW EXECUTE FUNCTION protect_evaluation_catalog()", "enabled": "O", "source": "\n      BEGIN\n        RAISE EXCEPTION 'El catálogo histórico es inmutable';\n      END;\n"},
+        {"definition": "CREATE TRIGGER protect_evaluation_catalog_truncate BEFORE TRUNCATE ON public.evaluation_catalogs FOR EACH STATEMENT EXECUTE FUNCTION protect_evaluation_catalog()", "enabled": "O", "source": "\n      BEGIN\n        RAISE EXCEPTION 'El catálogo histórico es inmutable';\n      END;\n"}
+      ]
+    },
+    "migrations": {
+      "kind": "r",
+      "columns": [
+        {"name": "id", "type": "integer", "required": true, "default": "sequence", "ownedSequence": true},
+        {"name": "name", "type": "character varying", "required": true, "default": null, "ownedSequence": false},
+        {"name": "timestamp", "type": "bigint", "required": true, "default": null, "ownedSequence": false}
+      ],
+      "constraints": [
+        {"definition": "PRIMARY KEY (id)", "valid": true}
+      ],
+      "triggers": []
+    },
+    "resultados": {
+      "kind": "r",
+      "columns": [
+        {"name": "attemptId", "type": "uuid", "required": false, "default": null, "ownedSequence": false},
+        {"name": "estudiante", "type": "character varying(150)", "required": true, "default": null, "ownedSequence": false},
+        {"name": "fechaFinalizacion", "type": "timestamp without time zone", "required": true, "default": "now()", "ownedSequence": false},
+        {"name": "id", "type": "integer", "required": true, "default": "sequence", "ownedSequence": true},
+        {"name": "perfilVocacional", "type": "json", "required": false, "default": null, "ownedSequence": false},
+        {"name": "respuestas", "type": "json", "required": true, "default": null, "ownedSequence": false},
+        {"name": "testId", "type": "integer", "required": true, "default": null, "ownedSequence": false},
+        {"name": "testNombre", "type": "character varying(150)", "required": true, "default": null, "ownedSequence": false},
+        {"name": "tipo", "type": "character varying(30)", "required": false, "default": null, "ownedSequence": false}
+      ],
+      "constraints": [
+        {"definition": "FOREIGN KEY (\"attemptId\", \"testId\") REFERENCES evaluation_attempts(id, \"testId\") ON DELETE RESTRICT", "valid": true},
+        {"definition": "PRIMARY KEY (id)", "valid": true},
+        {"definition": "UNIQUE (\"attemptId\")", "valid": true}
+      ],
+      "triggers": []
+    }
+  }
+}

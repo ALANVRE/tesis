@@ -1,9 +1,20 @@
-import { Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  OnModuleInit,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In } from 'typeorm';
-import * as fs from 'fs';
-import * as path from 'path';
+import { Repository, In, QueryFailedError } from 'typeorm';
+import type { EntityManager } from 'typeorm';
+import chasideQuestions from '../resultados/data/chaside_questions.json';
+import ghqQuestions from '../resultados/data/ghq28_questions.json';
+import { EvaluationCatalog } from '../resultados/entities/evaluation-catalog.entity';
 import { Test } from './entities/test.entity';
+import { assertUnpublishedAccess } from './questionnaire-revisions.service';
 import { CreateTestDto } from './dto/create-test.dto';
 import { UpdateTestDto } from './dto/update-test.dto';
 import { TestAssignment } from '../grupos/entities/test-assignment.entity';
@@ -19,8 +30,6 @@ export class TestsService implements OnModuleInit {
     private testsRepository: Repository<Test>,
     @InjectRepository(TestAssignment)
     private assignmentsRepository: Repository<TestAssignment>,
-    @InjectRepository(User)
-    private usersRepository: Repository<User>,
     @InjectRepository(Pregunta)
     private preguntasRepository: Repository<Pregunta>,
   ) {}
@@ -58,69 +67,46 @@ export class TestsService implements OnModuleInit {
 
     for (const testData of testsBase) {
       try {
-        const existente = await this.testsRepository.findOne({
-          where: { nombre: testData.nombre },
+        const existing = await this.testsRepository.findOne({
+          where: { tipo: testData.tipo },
+          order: { id: 'ASC' },
         });
-        let test: Test;
-        if (existente) {
-          test = await this.testsRepository.save({ ...existente, ...testData });
-        } else {
-          test = await this.testsRepository.save(testData);
-        }
-        this.logger.log(`Test "${test.nombre}" verificado (id=${test.id})`);
-
-        try {
-          const count = await this.preguntasRepository.count({ where: { testId: test.id } });
-          if (count === 0) {
-            await this.seedPreguntas(test.id, testData.tipo);
-          } else {
-            this.logger.log(`Test "${test.nombre}" ya tiene ${count} preguntas en BD`);
-          }
-        } catch (err: unknown) {
-          const msg = err instanceof Error ? err.message : String(err);
-          this.logger.error(`Error al verificar/sembrar preguntas para "${test.nombre}": ${msg}`);
-          this.logger.warn('La app continuará sin preguntas en BD. Los estudiantes podrían no ver tests.');
+        const test = existing ?? (await this.testsRepository.save(testData));
+        if (
+          test.tipo === testData.tipo &&
+          test.versionPublicada === null &&
+          (await this.countPreguntas(test.id)) === 0 &&
+          !(await this.hasHistoricalCatalog(test.id))
+        ) {
+          await this.seedPreguntas(
+            test.id,
+            testData.tipo === 'CHASIDE' ? chasideQuestions : ghqQuestions,
+          );
         }
       } catch (err: unknown) {
         const msg = err instanceof Error ? err.message : String(err);
-        this.logger.error(`Error al crear/actualizar test "${testData.nombre}": ${msg}`);
+        this.logger.error(
+          `Error al crear/actualizar test "${testData.nombre}": ${msg}`,
+        );
       }
     }
   }
 
-  private async seedPreguntas(testId: number, tipo: string) {
-    const srcDir = path.resolve(__dirname, '../../src/resultados/data');
-    const jsonFile = tipo === 'CHASIDE' ? 'chaside_questions.json' : 'ghq28_questions.json';
-    const filePath = path.join(srcDir, jsonFile);
-
-    this.logger.log(`Buscando JSON en: ${filePath}`);
-    this.logger.log(`__dirname = ${__dirname}`);
-    this.logger.log(`¿Existe archivo? ${fs.existsSync(filePath)}`);
-
-    if (!fs.existsSync(filePath)) {
-      this.logger.error(`Archivo JSON no encontrado: ${filePath}`);
-      return;
-    }
-
-    const raw = fs.readFileSync(filePath, 'utf-8');
-    const data = JSON.parse(raw) as Array<{
-      id: number; texto: string; opciones: string[]; area: string; tipo: string;
-    }>;
-
-    this.logger.log(`Leyendo ${data.length} preguntas desde ${jsonFile}`);
-
-    const entities = data.map((p, i) =>
+  private async seedPreguntas(
+    testId: number,
+    questions: Array<Pick<Pregunta, 'texto' | 'opciones' | 'area' | 'tipo'>>,
+  ) {
+    const entities = questions.map(({ texto, opciones, area, tipo }, index) =>
       this.preguntasRepository.create({
         testId,
-        texto: p.texto,
-        opciones: p.opciones,
-        area: p.area,
-        tipo: p.tipo,
-        orden: i + 1,
+        texto,
+        opciones,
+        area,
+        tipo,
+        orden: index + 1,
       }),
     );
     await this.preguntasRepository.save(entities);
-    this.logger.log(`Seed ${tipo}: ${entities.length} preguntas insertadas para test ${testId}`);
   }
 
   create(createTestDto: CreateTestDto) {
@@ -129,40 +115,73 @@ export class TestsService implements OnModuleInit {
   }
 
   findAll() {
-    return this.testsRepository.find({ order: { id: 'ASC' } });
+    return this.testsRepository.query<
+      Array<Test & { versionFecha: Date | null }>
+    >(`
+      SELECT t.*, p."publicadoEn" AS "versionFecha" FROM tests t
+      LEFT JOIN questionnaire_publications p ON p."testId"=t.id AND p.numero=t."versionPublicada"
+      ORDER BY t.id
+    `);
   }
 
-  async findAvailable(studentId?: number) {
-    if (!studentId) {
-      return this.testsRepository.find({ where: { activo: true }, order: { id: 'ASC' } });
-    }
+  private assignmentRecipients(student: Pick<User, 'id' | 'grupoId'>) {
+    return [
+      { estudianteId: student.id },
+      ...(student.grupoId ? [{ grupoId: student.grupoId }] : []),
+    ];
+  }
 
-    const totalAssignments = await this.assignmentsRepository.count();
-    if (totalAssignments === 0) {
-      return this.testsRepository.find({ where: { activo: true }, order: { id: 'ASC' } });
-    }
-
-    const student = await this.usersRepository.findOne({ where: { id: studentId } });
-    if (!student) {
-      return this.testsRepository.find({ where: { activo: true }, order: { id: 'ASC' } });
-    }
-
+  async findAvailable(student: Pick<User, 'id' | 'grupoId'>) {
+    const order = { id: 'ASC' } as const;
     const assignments = await this.assignmentsRepository.find({
-      where: [
-        { estudianteId: studentId },
-        ...(student.grupoId ? [{ grupoId: student.grupoId }] : []),
-      ],
+      where: this.assignmentRecipients(student),
     });
-
-    if (assignments.length === 0) {
-      return this.testsRepository.find({ where: { activo: true }, order: { id: 'ASC' } });
-    }
-
-    const testIds = [...new Set(assignments.map(a => a.testId))];
+    const testIds = [
+      ...new Set(assignments.map((assignment) => assignment.testId)),
+    ];
+    if (testIds.length === 0) return [];
     return this.testsRepository.find({
       where: { id: In(testIds), activo: true },
-      order: { id: 'ASC' },
+      order,
     });
+  }
+
+  async assertStudentAccess(
+    id: number,
+    student: Pick<User, 'id' | 'grupoId'>,
+    manager?: EntityManager,
+  ) {
+    if (!manager) {
+      const test = (await this.findAvailable(student)).find(
+        (item) => item.id === id,
+      );
+      if (!test) throw new ForbiddenException('Evaluación no disponible');
+      return test;
+    }
+
+    // Keep the active test, the student's current group and a matching assignment stable until commit.
+    const lock = { mode: 'pessimistic_read' } as const;
+    const test = await manager.findOne(Test, {
+      where: { id, activo: true },
+      lock,
+    });
+    const owner = await manager.findOne(User, {
+      where: { id: student.id, rol: 'student' },
+      select: { id: true, grupoId: true },
+      lock,
+    });
+    if (!test || !owner)
+      throw new ForbiddenException('Evaluación no disponible');
+    const assignment = await manager.findOne(TestAssignment, {
+      where: this.assignmentRecipients(owner).map((recipient) => ({
+        testId: id,
+        ...recipient,
+      })),
+      order: { id: 'ASC' },
+      lock,
+    });
+    if (!assignment) throw new ForbiddenException('Evaluación no disponible');
+    return test;
   }
 
   async findOne(id: number) {
@@ -173,6 +192,26 @@ export class TestsService implements OnModuleInit {
     return test;
   }
 
+  async assertLegacyEditable(id: number): Promise<void> {
+    if (!Number.isSafeInteger(id) || id < 1) {
+      throw new BadRequestException('Identificador de cuestionario inválido.');
+    }
+    const test = await this.findOne(id);
+    assertUnpublishedAccess(test.tipo);
+    if (
+      test.versionPublicada !== null ||
+      (await this.hasHistoricalCatalog(id))
+    ) {
+      throw new ConflictException(
+        'El cuestionario tiene versiones registradas.',
+      );
+    }
+  }
+
+  private hasHistoricalCatalog(testId: number): Promise<boolean> {
+    return this.testsRepository.manager.existsBy(EvaluationCatalog, { testId });
+  }
+
   async update(id: number, updateTestDto: UpdateTestDto) {
     const test = await this.findOne(id);
     Object.assign(test, updateTestDto);
@@ -181,13 +220,37 @@ export class TestsService implements OnModuleInit {
 
   async remove(id: number) {
     const test = await this.findOne(id);
-    return this.testsRepository.remove(test);
+    try {
+      return await this.testsRepository.remove(test);
+    } catch (error) {
+      if (
+        error instanceof QueryFailedError &&
+        (error.driverError as { constraint?: string }).constraint ===
+          'fk_evaluation_attempt_test'
+      ) {
+        throw new ConflictException(
+          'La evaluación tiene intentos registrados. Puedes desactivarla.',
+        );
+      }
+      throw error;
+    }
   }
 
   async toggleActivo(id: number) {
     const test = await this.findOne(id);
     test.activo = !test.activo;
     return this.testsRepository.save(test);
+  }
+
+  studentCatalog(id: number, student: Pick<User, 'id' | 'grupoId'>) {
+    return this.testsRepository.manager.transaction(async (manager) => {
+      const test = await this.assertStudentAccess(id, student, manager);
+      const questions = await manager.find(Pregunta, {
+        where: { testId: id },
+        order: { orden: 'ASC', id: 'ASC' },
+      });
+      return { test, questions };
+    });
   }
 
   async findPreguntas(id: number) {

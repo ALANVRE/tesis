@@ -11,6 +11,12 @@ export class Test {
   @Column({ type: 'text' })
   descripcion: string;
 
+  @Column({ type: 'text', nullable: true })
+  instrucciones: string | null;
+
+  @Column({ type: 'int', nullable: true })
+  versionPublicada: number | null;
+
   @Column({ default: true })
   activo: boolean;
 

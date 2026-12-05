@@ -33,8 +33,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
 
     if (status === HttpStatus.INTERNAL_SERVER_ERROR) {
       this.logger.error(
-        `${request.method} ${request.url}`,
-        exception instanceof Error ? exception.stack : undefined,
+        `Error interno al procesar una solicitud ${request.method}`,
       );
     }
 
@@ -42,7 +41,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       statusCode: status,
       message: Array.isArray(message) ? message : [message],
       timestamp: new Date().toISOString(),
-      path: request.url,
+      path: request.path,
     });
   }
 }

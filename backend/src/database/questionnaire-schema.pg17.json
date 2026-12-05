@@ -1,0 +1,342 @@
+{
+  "tests": {
+    "kind": "r",
+    "columns": [
+      {
+        "name": "activo",
+        "type": "boolean",
+        "required": true,
+        "default": "true",
+        "ownedSequence": false
+      },
+      {
+        "name": "descripcion",
+        "type": "text",
+        "required": true,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "fechaCreacion",
+        "type": "timestamp without time zone",
+        "required": true,
+        "default": "now()",
+        "ownedSequence": false
+      },
+      {
+        "name": "id",
+        "type": "integer",
+        "required": true,
+        "default": "sequence",
+        "ownedSequence": true
+      },
+      {
+        "name": "instrucciones",
+        "type": "text",
+        "required": false,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "nombre",
+        "type": "character varying(150)",
+        "required": true,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "preguntas",
+        "type": "integer",
+        "required": true,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "tiempo",
+        "type": "character varying(50)",
+        "required": true,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "tipo",
+        "type": "character varying(30)",
+        "required": true,
+        "default": "'CHASIDE'::character varying",
+        "ownedSequence": false
+      },
+      {
+        "name": "versionPublicada",
+        "type": "integer",
+        "required": false,
+        "default": null,
+        "ownedSequence": false
+      }
+    ],
+    "constraints": [
+      {
+        "definition": "FOREIGN KEY (id, \"versionPublicada\") REFERENCES questionnaire_publications(\"testId\", numero) ON DELETE RESTRICT",
+        "valid": true
+      },
+      {
+        "definition": "PRIMARY KEY (id)",
+        "valid": true
+      }
+    ],
+    "triggers": []
+  },
+  "evaluation_attempts": {
+    "kind": "r",
+    "columns": [
+      {
+        "name": "id",
+        "type": "uuid",
+        "required": true,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "iniciadoEn",
+        "type": "timestamp with time zone",
+        "required": true,
+        "default": "clock_timestamp()",
+        "ownedSequence": false
+      },
+      {
+        "name": "studentId",
+        "type": "integer",
+        "required": true,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "testId",
+        "type": "integer",
+        "required": true,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "testNombre",
+        "type": "character varying(150)",
+        "required": true,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "venceEn",
+        "type": "timestamp with time zone",
+        "required": false,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "versionCatalogo",
+        "type": "character varying(64)",
+        "required": true,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "versionPublicada",
+        "type": "integer",
+        "required": false,
+        "default": null,
+        "ownedSequence": false
+      }
+    ],
+    "constraints": [
+      {
+        "definition": "CHECK (((\"venceEn\" IS NULL) OR (\"venceEn\" > \"iniciadoEn\")))",
+        "valid": true
+      },
+      {
+        "definition": "FOREIGN KEY (\"studentId\") REFERENCES users(id) ON DELETE RESTRICT",
+        "valid": true
+      },
+      {
+        "definition": "FOREIGN KEY (\"testId\") REFERENCES tests(id) ON DELETE RESTRICT",
+        "valid": true
+      },
+      {
+        "definition": "FOREIGN KEY (\"testId\", \"versionPublicada\") REFERENCES questionnaire_publications(\"testId\", numero) ON DELETE RESTRICT",
+        "valid": true
+      },
+      {
+        "definition": "FOREIGN KEY (\"versionCatalogo\", \"testId\") REFERENCES evaluation_catalogs(version, \"testId\") ON DELETE RESTRICT",
+        "valid": true
+      },
+      {
+        "definition": "PRIMARY KEY (id)",
+        "valid": true
+      },
+      {
+        "definition": "UNIQUE (id, \"testId\")",
+        "valid": true
+      }
+    ],
+    "triggers": []
+  },
+  "questionnaire_drafts": {
+    "kind": "r",
+    "columns": [
+      {
+        "name": "actualizadoEn",
+        "type": "timestamp with time zone",
+        "required": true,
+        "default": "clock_timestamp()",
+        "ownedSequence": false
+      },
+      {
+        "name": "actualizadoPor",
+        "type": "integer",
+        "required": true,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "baseVersion",
+        "type": "integer",
+        "required": false,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "contenido",
+        "type": "jsonb",
+        "required": true,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "revision",
+        "type": "uuid",
+        "required": true,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "testId",
+        "type": "integer",
+        "required": true,
+        "default": null,
+        "ownedSequence": false
+      }
+    ],
+    "constraints": [
+      {
+        "definition": "CHECK ((jsonb_typeof(contenido) = 'object'::text))",
+        "valid": true
+      },
+      {
+        "definition": "FOREIGN KEY (\"actualizadoPor\") REFERENCES users(id) ON DELETE RESTRICT",
+        "valid": true
+      },
+      {
+        "definition": "FOREIGN KEY (\"testId\") REFERENCES tests(id) ON DELETE RESTRICT",
+        "valid": true
+      },
+      {
+        "definition": "PRIMARY KEY (\"testId\")",
+        "valid": true
+      }
+    ],
+    "triggers": []
+  },
+  "questionnaire_publications": {
+    "kind": "r",
+    "columns": [
+      {
+        "name": "contenido",
+        "type": "jsonb",
+        "required": true,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "numero",
+        "type": "integer",
+        "required": true,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "publicadoEn",
+        "type": "timestamp with time zone",
+        "required": false,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "publicadoPor",
+        "type": "integer",
+        "required": false,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "resumen",
+        "type": "text",
+        "required": true,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "testId",
+        "type": "integer",
+        "required": true,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "versionCatalogo",
+        "type": "character varying(64)",
+        "required": true,
+        "default": null,
+        "ownedSequence": false
+      }
+    ],
+    "constraints": [
+      {
+        "definition": "CHECK ((jsonb_typeof(contenido) = 'object'::text))",
+        "valid": true
+      },
+      {
+        "definition": "CHECK ((numero >= 0))",
+        "valid": true
+      },
+      {
+        "definition": "CHECK ((((numero = 0) AND (\"publicadoPor\" IS NULL) AND (\"publicadoEn\" IS NULL)) OR ((numero > 0) AND (\"publicadoPor\" IS NOT NULL) AND (\"publicadoEn\" IS NOT NULL))))",
+        "valid": true
+      },
+      {
+        "definition": "FOREIGN KEY (\"publicadoPor\") REFERENCES users(id) ON DELETE RESTRICT",
+        "valid": true
+      },
+      {
+        "definition": "FOREIGN KEY (\"testId\") REFERENCES tests(id) ON DELETE RESTRICT",
+        "valid": true
+      },
+      {
+        "definition": "FOREIGN KEY (\"versionCatalogo\", \"testId\") REFERENCES evaluation_catalogs(version, \"testId\") ON DELETE RESTRICT",
+        "valid": true
+      },
+      {
+        "definition": "PRIMARY KEY (\"testId\", numero)",
+        "valid": true
+      }
+    ],
+    "triggers": [
+      {
+        "definition": "CREATE TRIGGER protect_questionnaire_publication_rows BEFORE DELETE OR UPDATE ON public.questionnaire_publications FOR EACH ROW EXECUTE FUNCTION protect_evaluation_catalog()",
+        "enabled": "O",
+        "source": "\n      BEGIN\n        RAISE EXCEPTION 'El catálogo histórico es inmutable';\n      END;\n"
+      },
+      {
+        "definition": "CREATE TRIGGER protect_questionnaire_publication_truncate BEFORE TRUNCATE ON public.questionnaire_publications FOR EACH STATEMENT EXECUTE FUNCTION protect_evaluation_catalog()",
+        "enabled": "O",
+        "source": "\n      BEGIN\n        RAISE EXCEPTION 'El catálogo histórico es inmutable';\n      END;\n"
+      }
+    ]
+  }
+}

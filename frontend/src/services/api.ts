@@ -1,12 +1,13 @@
 import axios from 'axios';
+import { clearSession, getToken } from './session';
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || 'http://localhost:3000/api',
 });
 
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('token');
-  if (token) {
+  const token = getToken();
+  if (token && config.url !== '/auth/login') {
     config.headers.Authorization = `Bearer ${token}`;
   }
   return config;
@@ -14,13 +15,22 @@ api.interceptors.request.use((config) => {
 
 api.interceptors.response.use(
   (response) => response,
-  (error) => {
-    if (error.response?.status === 401) {
-      localStorage.removeItem('token');
-      window.location.href = '/';
+  (error: unknown) => {
+    if (axios.isAxiosError(error) && error.response?.status === 401) {
+      const token = getToken();
+      if (token && error.config?.headers.get('Authorization') === `Bearer ${token}`) {
+        clearSession();
+        window.location.replace('/');
+      }
     }
     return Promise.reject(error);
   },
 );
+
+export function permissionError(error: unknown, fallback: string) {
+  return axios.isAxiosError(error) && error.response?.status === 403
+    ? 'Tu cuenta no tiene permiso para realizar esta acción.'
+    : fallback;
+}
 
 export default api;

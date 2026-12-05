@@ -1,17 +1,17 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import axios from 'axios';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useTests } from '../context/TestContext';
 import { useToast } from '../components/Toast';
+import { Confirm } from '../components/Interface';
 import { CountdownTimer } from '../components/CountdownTimer';
-import api from '../services/api';
+import api, { permissionError } from '../services/api';
 import type { Pregunta } from '../types';
 
-const STORAGE_KEY = 'active-test-answers';
-
-export const ActiveTest = () => {
+const ActiveEvaluation = () => {
   const navigate = useNavigate();
   const { id } = useParams<{ id: string }>();
-  const { getTestById, finalizarEvaluacion } = useTests();
+  const { getTestById, iniciarEvaluacion, finalizarEvaluacion, loading: cargandoEvaluaciones } = useTests();
   const { addToast } = useToast();
 
   const test = getTestById(Number(id));
@@ -20,54 +20,52 @@ export const ActiveTest = () => {
   const [preguntas, setPreguntas] = useState<Pregunta[]>([]);
   const [cargandoPreguntas, setCargandoPreguntas] = useState(true);
   const [preguntaActual, setPreguntaActual] = useState(0);
-  const [respuestas, setRespuestas] = useState<Record<number, string>>(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      return saved ? JSON.parse(saved) : {};
-    } catch {
-      return {};
-    }
-  });
+  const [respuestas, setRespuestas] = useState<Record<number, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [showReview, setShowReview] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [tiempoAgotado, setTiempoAgotado] = useState(false);
-  const [mostrarInstrucciones, setMostrarInstrucciones] = useState(() => {
-    try {
-      const saved = localStorage.getItem(STORAGE_KEY);
-      return !saved || Object.keys(JSON.parse(saved)).length === 0;
-    } catch {
-      return true;
-    }
-  });
+  const [deadline, setDeadline] = useState<number>();
+  const [versionCatalogo, setVersionCatalogo] = useState('');
+  const [versionPublicada, setVersionPublicada] = useState<number | null>(null);
+  const [attemptId, setAttemptId] = useState<string>();
+  const [isStarting, setIsStarting] = useState(false);
+  const startPending = useRef(false);
+  const [catalogoObsoleto, setCatalogoObsoleto] = useState(false);
+  const submissionPending = useRef(false);
+  const [mostrarInstrucciones, setMostrarInstrucciones] = useState(true);
+  const [errorPreguntas, setErrorPreguntas] = useState('');
   const mainRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!id) return;
-    setCargandoPreguntas(true);
-    api.get<Pregunta[]>(`/tests/${id}/preguntas`)
-      .then(res => setPreguntas(res.data))
-      .catch(async () => {
-        try {
-          if (esGHQ28) {
-            const mod = await import('../data/ghq28_questions.json');
-            setPreguntas(mod.default as Pregunta[]);
-          } else {
-            const mod = await import('../data/chaside_questions.json');
-            setPreguntas(mod.default as Pregunta[]);
-          }
-        } catch {
-          setPreguntas([]);
+    const controller = new AbortController();
+    void api.get<Pregunta[]>(`/tests/${id}/preguntas`, { signal: controller.signal })
+      .then(res => {
+        const edition = Number(res.headers['x-publication-version']);
+        setVersionPublicada(Number.isSafeInteger(edition) && edition > 0 ? edition : null);
+        const version = res.headers['x-catalog-version'];
+        if (typeof version !== 'string' || !/^[a-f0-9]{64}$/.test(version) ||
+            !Array.isArray(res.data) || res.data.length === 0) {
+          throw new Error('Catálogo no disponible');
+        }
+        setVersionCatalogo(version);
+        setPreguntas(res.data);
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          setErrorPreguntas(permissionError(error, 'No se pudo cargar esta evaluación. Comprueba tu conexión o consulta con el administrador.'));
         }
       })
-      .finally(() => setCargandoPreguntas(false));
-  }, [id, esGHQ28]);
+      .finally(() => {
+        if (!controller.signal.aborted) setCargandoPreguntas(false);
+      });
+    return () => controller.abort();
+  }, [id]);
 
-  useEffect(() => {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(respuestas));
-  }, [respuestas]);
-
-  const progreso = preguntas.length > 0 ? ((preguntaActual + 1) / preguntas.length) * 100 : 0;
+  const preguntasRespondidas = preguntas.filter(({ id, opciones }) => opciones.includes(respuestas[id])).length;
+  const todasRespondidas = preguntas.length > 0 && preguntasRespondidas === preguntas.length;
+  const progreso = preguntas.length > 0 ? (preguntasRespondidas / preguntas.length) * 100 : 0;
   const pregunta = preguntas[preguntaActual];
 
   const handleSeleccionarOpcion = (opcion: string) => {
@@ -90,7 +88,7 @@ export const ActiveTest = () => {
   };
 
   const handleKeyDown = useCallback((e: KeyboardEvent) => {
-    if (showReview || showConfirm) return;
+    if (mostrarInstrucciones || showReview || showConfirm || tiempoAgotado) return;
     const p = preguntas[preguntaActual];
     if (!p) return;
 
@@ -111,15 +109,12 @@ export const ActiveTest = () => {
         setPreguntaActual(preguntaActual - 1);
       }
     }
-  }, [preguntaActual, showReview, showConfirm, respuestas, preguntas]);
+  }, [mostrarInstrucciones, preguntaActual, showReview, showConfirm, respuestas, preguntas, tiempoAgotado]);
 
   useEffect(() => {
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [handleKeyDown]);
-
-  const preguntasRespondidas = Object.keys(respuestas).length;
-  const todasRespondidas = preguntasRespondidas === preguntas.length;
 
   const handleFinalizarClick = () => {
     if (!todasRespondidas) {
@@ -130,17 +125,22 @@ export const ActiveTest = () => {
   };
 
   const handleConfirmSubmit = async () => {
+    if (submissionPending.current || !todasRespondidas || !attemptId || catalogoObsoleto) return;
+    submissionPending.current = true;
     setIsSubmitting(true);
     try {
-      const nombreTest = test?.nombre || 'Evaluación';
-      const tipo = test?.tipo || 'CHASIDE';
-      await finalizarEvaluacion(Number(id), nombreTest, tipo, respuestas);
-      localStorage.removeItem(STORAGE_KEY);
+      await finalizarEvaluacion(attemptId, respuestas);
       addToast('¡Test completado! Tus respuestas han sido enviadas.', 'success');
       navigate('/test');
-    } catch {
-      addToast('Error al enviar las respuestas. Intenta de nuevo.', 'error');
+    } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.status === 409) {
+        setCatalogoObsoleto(true);
+        addToast('El envío entra en conflicto con el intento registrado. Vuelve a la lista de evaluaciones.', 'error');
+      } else {
+        addToast(permissionError(error, 'No se confirmó el guardado. Puedes reintentar el envío.'), 'error');
+      }
     } finally {
+      submissionPending.current = false;
       setIsSubmitting(false);
       setShowConfirm(false);
     }
@@ -148,8 +148,7 @@ export const ActiveTest = () => {
 
   const handleTimeout = () => {
     setTiempoAgotado(true);
-    addToast('Se acabó el tiempo. Enviando respuestas...', 'warning');
-    handleConfirmSubmit();
+    if (todasRespondidas) void handleConfirmSubmit();
   };
 
   const irAPregunta = (index: number) => {
@@ -158,12 +157,36 @@ export const ActiveTest = () => {
 
   const parseTiempo = (tiempo: string): number => {
     const match = tiempo.match(/(\d+)/);
-    return match ? parseInt(match[1], 10) : esGHQ28 ? 15 : 30;
+    const duration = match ? Number(match[1]) : 0;
+    return Number.isSafeInteger(duration) && duration > 0 ? duration : esGHQ28 ? 15 : 30;
+  };
+
+  const minutes = parseTiempo(test?.tiempo || (esGHQ28 ? '15 min' : '30 min'));
+  const beginEvaluation = async () => {
+    if (startPending.current || catalogoObsoleto || !id || !versionCatalogo) return;
+    startPending.current = true;
+    setIsStarting(true);
+    try {
+      const startedId = await iniciarEvaluacion(Number(id), versionCatalogo, versionPublicada);
+      setAttemptId(startedId);
+      setDeadline(Date.now() + minutes * 60_000);
+      setMostrarInstrucciones(false);
+    } catch (error) {
+      if (axios.isAxiosError(error) && error.response?.status === 409) {
+        setCatalogoObsoleto(true);
+        addToast('Las preguntas cambiaron. Vuelve a cargar la evaluación.', 'error');
+      } else {
+        addToast(permissionError(error, 'No se pudo iniciar el intento. Intenta nuevamente.'), 'error');
+      }
+    } finally {
+      startPending.current = false;
+      setIsStarting(false);
+    }
   };
 
   if (tiempoAgotado) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-gray-50 to-blue-50">
+      <div className="min-h-screen flex items-center justify-center bg-[#f4f6f3]">
         <div className="text-center p-8">
           <div className="w-20 h-20 mx-auto bg-yellow-100 rounded-full flex items-center justify-center mb-6">
             <svg className="w-10 h-10 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -171,15 +194,32 @@ export const ActiveTest = () => {
             </svg>
           </div>
           <h1 className="text-2xl font-bold text-gray-800 mb-2">Tiempo agotado</h1>
-          <p className="text-gray-500">Tus respuestas fueron enviadas automáticamente.</p>
+          <p className="text-gray-500" role="status">
+            {isSubmitting ? 'Enviando respuestas…' : catalogoObsoleto
+              ? 'El envío entra en conflicto con el intento registrado.'
+              : todasRespondidas ? 'No se confirmó el guardado. Puedes reintentar el envío.'
+              : 'La evaluación quedó incompleta y no se guardó.'}
+          </p>
+          {!isSubmitting && (
+            <div className="mt-4 flex justify-center gap-4">
+              <button onClick={() => navigate('/test')} className="underline">Volver</button>
+              {todasRespondidas && !catalogoObsoleto && (
+                <button onClick={handleConfirmSubmit} className="font-semibold underline">Reintentar envío</button>
+              )}
+            </div>
+          )}
         </div>
       </div>
     );
   }
 
-  if (cargandoPreguntas) {
+  if (errorPreguntas) {
+    return <p role="alert">{errorPreguntas} <a href="/test">Volver</a></p>;
+  }
+
+  if (cargandoPreguntas || cargandoEvaluaciones) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-gray-50 to-blue-50">
+      <div className="min-h-screen flex items-center justify-center bg-[#f4f6f3]">
         <div className="flex flex-col items-center gap-4">
           <div className="animate-spin h-10 w-10 border-4 border-blue-600 border-t-transparent rounded-full" role="status">
             <span className="sr-only">Cargando preguntas...</span>
@@ -190,9 +230,13 @@ export const ActiveTest = () => {
     );
   }
 
+  if (!test) {
+    return <p role="alert">No se pudo cargar la información de la evaluación. <a href="/test">Volver</a></p>;
+  }
+
   if (showReview) {
     return (
-      <div className="min-h-screen bg-gradient-to-br from-gray-50 to-blue-50">
+      <div className="min-h-screen bg-[#f4f6f3]">
         <header className="bg-white shadow-sm p-4 border-b border-gray-200 sticky top-0 z-20">
           <div className="max-w-3xl mx-auto flex items-center justify-between">
             <div>
@@ -202,9 +246,9 @@ export const ActiveTest = () => {
               </p>
             </div>
             <CountdownTimer
-              minutes={parseTiempo(test?.tiempo || (esGHQ28 ? '15 min' : '30 min'))}
+              minutes={minutes}
+              deadline={deadline}
               onTimeout={handleTimeout}
-              isRunning={!showConfirm}
             />
           </div>
         </header>
@@ -251,7 +295,7 @@ export const ActiveTest = () => {
           ))}
         </main>
         <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 p-4 shadow-2xl">
-          <div className="max-w-3xl mx-auto flex justify-between items-center">
+          <div className="max-w-3xl mx-auto flex flex-wrap gap-2 justify-between items-center">
             <button
               onClick={() => setShowReview(false)}
               className="px-6 py-3 bg-gray-100 text-gray-700 rounded-xl font-semibold hover:bg-gray-200 transition-colors"
@@ -259,11 +303,12 @@ export const ActiveTest = () => {
               Volver
             </button>
             <div className="flex items-center gap-4">
+              {catalogoObsoleto && <a className="underline" href="/test">Volver a evaluaciones</a>}
               <span className="text-sm text-gray-500">{preguntasRespondidas}/{preguntas.length} completadas</span>
               <button
                 onClick={() => setShowConfirm(true)}
-                disabled={isSubmitting}
-                className="px-8 py-3 bg-gradient-to-r from-green-600 to-green-500 text-white rounded-xl font-bold hover:from-green-700 hover:to-green-600 disabled:opacity-50 shadow-lg transition-all"
+                disabled={isSubmitting || catalogoObsoleto}
+                className="px-3 sm:px-8 py-3 bg-gradient-to-r from-green-600 to-green-500 text-white rounded-xl font-bold hover:from-green-700 hover:to-green-600 disabled:opacity-50 shadow-lg transition-all"
               >
                 {isSubmitting ? 'Enviando...' : 'Confirmar y Enviar'}
               </button>
@@ -271,45 +316,17 @@ export const ActiveTest = () => {
           </div>
         </div>
 
-        {showConfirm && (
-          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-            <div className="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl animate-fade-in-up">
-              <div className="text-center mb-6">
-                <div className="w-16 h-16 mx-auto bg-yellow-100 rounded-full flex items-center justify-center mb-4">
-                  <svg className="w-8 h-8 text-yellow-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 9v2m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                  </svg>
-                </div>
-                <h2 className="text-xl font-bold text-gray-800">¿Finalizar evaluación?</h2>
-                <p className="text-gray-500 mt-2 text-sm">
-                  Una vez enviado no podrás modificar tus respuestas.
-                </p>
-              </div>
-              <div className="flex gap-3">
-                <button
-                  onClick={() => setShowConfirm(false)}
-                  className="flex-1 px-4 py-3 text-gray-600 hover:bg-gray-100 rounded-xl font-medium transition-colors"
-                >
-                  Cancelar
-                </button>
-                <button
-                  onClick={handleConfirmSubmit}
-                  disabled={isSubmitting}
-                  className="flex-1 px-4 py-3 bg-green-600 text-white rounded-xl font-bold hover:bg-green-700 disabled:opacity-50 transition-colors"
-                >
-                  {isSubmitting ? 'Enviando...' : 'Sí, finalizar'}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+        {showConfirm && <Confirm title="¿Finalizar evaluación?" confirm="Sí, finalizar" busy={isSubmitting}
+          onClose={() => setShowConfirm(false)} onConfirm={() => void handleConfirmSubmit()}>
+          Una vez enviado el resultado, las respuestas quedan registradas.
+        </Confirm>}
       </div>
     );
   }
 
   if (mostrarInstrucciones) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-gray-50 to-blue-50 p-4">
+      <div className="min-h-screen flex items-center justify-center bg-[#f4f6f3] p-4">
         <div className="bg-white rounded-2xl shadow-xl border border-gray-200 w-full max-w-lg overflow-hidden animate-fade-in-up">
           <div className="bg-gradient-to-r from-blue-700 to-indigo-600 p-6 text-white">
             <h1 className="text-2xl font-bold">{test?.nombre || 'Evaluación'}</h1>
@@ -329,6 +346,7 @@ export const ActiveTest = () => {
               </div>
             </div>
 
+            {test?.instrucciones && <p className="panel whitespace-pre-wrap">{test.instrucciones}</p>}
             <div className="bg-amber-50 border border-amber-200 rounded-xl p-4">
               <h3 className="text-sm font-bold text-amber-800 flex items-center gap-2 mb-2">
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -362,11 +380,13 @@ export const ActiveTest = () => {
           </div>
           <div className="p-6 border-t border-gray-100">
             <button
-              onClick={() => setMostrarInstrucciones(false)}
+              onClick={beginEvaluation}
+              disabled={isStarting || catalogoObsoleto}
               className="w-full py-3.5 bg-gradient-to-r from-blue-700 to-blue-600 hover:from-blue-800 hover:to-blue-700 text-white font-bold rounded-xl transition-all shadow-md hover:shadow-lg active:scale-[0.98]"
             >
-              Comenzar Evaluación
+              {isStarting ? 'Iniciando…' : 'Comenzar Evaluación'}
             </button>
+            {catalogoObsoleto && <a className="mt-3 block text-center underline" href="/test">Volver a evaluaciones</a>}
           </div>
         </div>
       </div>
@@ -375,7 +395,7 @@ export const ActiveTest = () => {
 
   if (!pregunta) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-gray-50 to-blue-50">
+      <div className="min-h-screen flex items-center justify-center bg-[#f4f6f3]">
         <div className="flex flex-col items-center gap-4">
           <div className="animate-spin h-10 w-10 border-4 border-blue-600 border-t-transparent rounded-full" role="status">
             <span className="sr-only">Cargando preguntas...</span>
@@ -391,15 +411,15 @@ export const ActiveTest = () => {
   const teclas = esGHQ28 ? '1 / 2 / 3 / 4' : '1 / 2';
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-gray-50 to-blue-50 flex flex-col" ref={mainRef}>
+    <div className="min-h-screen bg-[#f4f6f3] flex flex-col" ref={mainRef}>
       <header className="bg-white shadow-sm border-b border-gray-200 sticky top-0 z-20">
         <div className="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between">
           <div className="flex items-center gap-4">
             <span className="font-semibold text-gray-700 text-sm hidden sm:inline">{test?.nombre || 'Evaluación'}</span>
             <CountdownTimer
-              minutes={parseTiempo(test?.tiempo || (esGHQ28 ? '15 min' : '30 min'))}
+              minutes={minutes}
+              deadline={deadline}
               onTimeout={handleTimeout}
-              isRunning={!showReview}
             />
           </div>
           <div className="flex items-center gap-3">
@@ -414,13 +434,15 @@ export const ActiveTest = () => {
       </header>
 
       <div className="max-w-4xl mx-auto w-full px-4 pt-4">
+        <h1 className="font-semibold mb-2 sm:sr-only">{test?.nombre || 'Evaluación'}</h1>
+        <p className="text-sm text-gray-700 mb-2">{preguntasRespondidas} respondidas · {totalPreguntas - preguntasRespondidas} pendientes</p>
         <div className="flex items-center gap-2 mb-1">
           <span className="text-xs font-semibold text-gray-500">PROGRESO</span>
-          <span className="text-xs text-gray-400 ml-auto">Pregunta {numPregunta} de {totalPreguntas}</span>
+          <span className="text-xs text-gray-600 ml-auto">Pregunta {numPregunta} de {totalPreguntas}</span>
         </div>
-        <div className="w-full bg-gray-200 rounded-full h-2.5 mb-6" role="progressbar" aria-valuenow={progreso} aria-valuemin={0} aria-valuemax={100}>
+        <div className="w-full bg-gray-200 rounded-full h-2.5 mb-6" role="progressbar" aria-valuenow={progreso} aria-valuemin={0} aria-valuemax={100} aria-label="Progreso de la evaluación">
           <div
-            className="bg-gradient-to-r from-blue-600 to-indigo-500 h-2.5 rounded-full transition-all duration-500 ease-out"
+            className="bg-gradient-to-r from-[#16654e] to-[#42a177] h-2.5 rounded-full transition-all duration-500 ease-out"
             style={{ width: `${progreso}%` }}
           />
         </div>
@@ -436,7 +458,8 @@ export const ActiveTest = () => {
                     ? 'bg-green-100 text-green-700 border-green-300 hover:bg-green-200'
                     : 'bg-gray-100 text-gray-400 border-gray-200 hover:bg-gray-200'
               }`}
-              aria-label={`Ir a pregunta ${i + 1}`}
+              aria-label={`Ir a pregunta ${i + 1}: ${respuestas[preguntas[i].id] ? 'respondida' : 'pendiente'}`}
+              aria-current={i === preguntaActual ? 'step' : undefined}
             >
               {i + 1}
             </button>
@@ -448,7 +471,7 @@ export const ActiveTest = () => {
         <div className="bg-white w-full max-w-3xl rounded-2xl shadow-lg border border-gray-100 p-8 animate-fade-in-up">
           <div className="mb-10">
             <div className="flex items-center gap-3 mb-6">
-              <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 text-white flex items-center justify-center text-sm font-bold shadow-md">
+              <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#16654e] to-[#2c8b69] text-white flex items-center justify-center text-sm font-bold shadow-md">
                 {numPregunta}
               </span>
               <h2 className="text-xl font-bold text-gray-800">{pregunta.texto}</h2>
@@ -461,11 +484,7 @@ export const ActiveTest = () => {
                   <button
                     key={index}
                     onClick={() => handleSeleccionarOpcion(opcion)}
-                    className={`w-full flex items-center gap-4 p-4 rounded-xl border-2 transition-all duration-150 ${
-                      seleccionada
-                        ? 'border-blue-600 bg-blue-50 text-blue-900 font-semibold shadow-sm'
-                        : 'border-gray-200 hover:border-blue-300 hover:bg-gray-50 text-gray-700'
-                    }`}
+                    className="option w-full flex items-center gap-4"
                     aria-pressed={seleccionada}
                   >
                     <span className={`w-7 h-7 rounded-full border-2 flex items-center justify-center shrink-0 transition-all ${
@@ -542,4 +561,10 @@ export const ActiveTest = () => {
       </main>
     </div>
   );
+};
+
+
+export const ActiveTest = () => {
+  const { id } = useParams<{ id: string }>();
+  return <ActiveEvaluation key={id} />;
 };

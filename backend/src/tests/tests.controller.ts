@@ -1,64 +1,106 @@
 import {
   Controller,
+  ConflictException,
+  Res,
   Get,
   Post,
   Body,
   Patch,
   Param,
   Delete,
-  Query,
+  ParseIntPipe,
 } from '@nestjs/common';
+import { assertUnpublishedAccess } from './questionnaire-revisions.service';
 import { TestsService } from './tests.service';
 import { CreateTestDto } from './dto/create-test.dto';
 import { UpdateTestDto } from './dto/update-test.dto';
-import { Public } from '../auth/decorators/public.decorator';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { User } from '../auth/entities/user.entity';
+import type { Response } from 'express';
+import {
+  EvaluationError,
+  prepareCatalog,
+} from '../resultados/evaluation-engine';
 
 @Controller('tests')
 export class TestsController {
   constructor(private readonly testsService: TestsService) {}
 
-  @Public()
+  @Roles(['admin'])
   @Get()
   findAll() {
     return this.testsService.findAll();
   }
 
-  @Public()
+  @Roles(['student'])
   @Get('available')
-  findAvailable(@Query('studentId') studentId?: string) {
-    return this.testsService.findAvailable(studentId ? +studentId : undefined);
+  findAvailable(@CurrentUser() user: User) {
+    return this.testsService.findAvailable(user);
   }
 
-  @Public()
   @Get(':id/preguntas')
-  findPreguntas(@Param('id') id: string) {
-    return this.testsService.findPreguntas(+id);
+  async findPreguntas(
+    @Param('id', ParseIntPipe) id: number,
+    @CurrentUser() user: User,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    if (user.rol === 'admin') return this.testsService.findPreguntas(id);
+
+    const { test, questions } = await this.testsService.studentCatalog(
+      id,
+      user,
+    );
+    try {
+      const catalog = prepareCatalog(id, test.tipo, questions);
+      response.setHeader('X-Catalog-Version', catalog.version);
+      response.setHeader(
+        'X-Publication-Version',
+        String(test.versionPublicada ?? 'inicial'),
+      );
+    } catch (error) {
+      if (!(error instanceof EvaluationError)) throw error;
+      throw new ConflictException(error.message);
+    }
+    return questions;
   }
 
-  @Public()
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.testsService.findOne(+id);
+  findOne(@Param('id', ParseIntPipe) id: number, @CurrentUser() user: User) {
+    return user.rol === 'student'
+      ? this.testsService.assertStudentAccess(id, user)
+      : this.testsService.findOne(id);
   }
 
+  @Roles(['admin'])
   @Post()
   create(@Body() createTestDto: CreateTestDto) {
+    assertUnpublishedAccess(createTestDto.tipo ?? 'CHASIDE');
     return this.testsService.create(createTestDto);
   }
 
+  @Roles(['admin'])
   @Patch(':id')
-  update(@Param('id') id: string, @Body() updateTestDto: UpdateTestDto) {
-    return this.testsService.update(+id, updateTestDto);
+  async update(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() updateTestDto: UpdateTestDto,
+  ) {
+    await this.testsService.assertLegacyEditable(id);
+    if (updateTestDto.tipo) assertUnpublishedAccess(updateTestDto.tipo);
+    return this.testsService.update(id, updateTestDto);
   }
 
-  @Public()
+  @Roles(['admin'])
   @Patch(':id/toggle')
-  toggle(@Param('id') id: string) {
-    return this.testsService.toggleActivo(+id);
+  async toggle(@Param('id', ParseIntPipe) id: number) {
+    await this.testsService.assertLegacyEditable(id);
+    return this.testsService.toggleActivo(id);
   }
 
+  @Roles(['admin'])
   @Delete(':id')
-  remove(@Param('id') id: string) {
-    return this.testsService.remove(+id);
+  async remove(@Param('id', ParseIntPipe) id: number) {
+    await this.testsService.assertLegacyEditable(id);
+    return this.testsService.remove(id);
   }
 }

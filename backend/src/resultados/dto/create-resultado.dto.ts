@@ -1,20 +1,9 @@
-import { IsString, IsInt, IsObject, IsOptional } from 'class-validator';
+import { IsObject, IsUUID } from 'class-validator';
 
 export class CreateResultadoDto {
-  @IsOptional()
-  @IsString()
-  estudiante?: string;
-
-  @IsInt()
-  testId: number;
-
-  @IsString()
-  testNombre: string;
+  @IsUUID('4')
+  attemptId: string;
 
   @IsObject()
   respuestas: Record<string, string>;
-
-  @IsOptional()
-  @IsString()
-  tipo?: string;
 }

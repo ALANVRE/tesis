@@ -15,12 +15,17 @@ export class PreguntasService {
   ) {}
 
   async create(createDto: CreatePreguntaDto) {
-    const count = await this.preguntasRepository.count({ where: { testId: createDto.testId } });
-    const pregunta = this.preguntasRepository.create({
-      ...createDto,
-      orden: createDto.orden ?? count,
-    });
-    return this.preguntasRepository.save(pregunta);
+    const { testId, texto, opciones, area, tipo, orden } = createDto;
+    const position =
+      orden ?? (await this.preguntasRepository.countBy({ testId }));
+    const result = await this.preguntasRepository
+      .createQueryBuilder()
+      .insert()
+      .into(Pregunta)
+      .values({ testId, texto, opciones, area, tipo, orden: position })
+      .returning('*')
+      .execute();
+    return (result.raw as Pregunta[])[0];
   }
 
   async findByTest(testId: number) {
@@ -57,13 +62,6 @@ export class PreguntasService {
 
   async countByTest(testId: number) {
     return this.preguntasRepository.count({ where: { testId } });
-  }
-
-  async bulkCreate(dtos: CreatePreguntaDto[]) {
-    const entities = dtos.map((dto, i) =>
-      this.preguntasRepository.create({ ...dto, orden: dto.orden ?? i }),
-    );
-    return this.preguntasRepository.save(entities);
   }
 
   async moveUp(id: number) {
