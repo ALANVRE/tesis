@@ -27,7 +27,7 @@ export class Resultado {
   respuestas: Record<string, string>;
 
   @Column({ type: 'json', nullable: true })
-  perfilVocacional: any;
+  perfilVocacional: unknown;
 
   @Column({ type: 'varchar', length: 30, nullable: true })
   tipo: string;

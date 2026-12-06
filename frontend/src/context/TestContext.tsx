@@ -30,7 +30,9 @@ export const TestProvider = ({ children, role, enabled }: {
     const controller = new AbortController();
     const endpoint = role === 'admin' ? '/tests' : '/tests/available';
     void api.get<Test[]>(endpoint, { signal: controller.signal })
-      .then(res => setTests(res.data))
+      .then(({ data }) => {
+        if (!controller.signal.aborted) setTests(data);
+      })
       .catch(() => {
         if (!controller.signal.aborted) setLoadError(true);
       })

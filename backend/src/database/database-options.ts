@@ -5,7 +5,9 @@ import { EvaluationAttempts1760000001000 } from './migrations/1760000001000-eval
 import { QuestionnairePublications1760000002000 } from './migrations/1760000002000-questionnaire-publications';
 import { PerformanceIndexes1760000003000 } from './migrations/1760000003000-performance-indexes';
 
-export function databaseOptions(): DataSourceOptions {
+type PostgreSqlOptions = Extract<DataSourceOptions, { type: 'postgres' }>;
+
+export function databaseOptions(): PostgreSqlOptions {
   return {
     type: 'postgres',
     host: process.env.DB_HOST,

@@ -26,8 +26,16 @@ export class AllExceptionsFilter implements ExceptionFilter {
       if (typeof exceptionResponse === 'string') {
         message = exceptionResponse;
       } else {
-        const resp = exceptionResponse as Record<string, unknown>;
-        message = (resp.message as string | string[]) ?? exception.message;
+        const candidate =
+          'message' in exceptionResponse
+            ? exceptionResponse.message
+            : undefined;
+        message =
+          typeof candidate === 'string' ||
+          (Array.isArray(candidate) &&
+            candidate.every((value: unknown) => typeof value === 'string'))
+            ? candidate
+            : exception.message;
       }
     }
 

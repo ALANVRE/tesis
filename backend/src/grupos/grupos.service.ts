@@ -1,4 +1,10 @@
-import { Injectable, Logger, NotFoundException, BadRequestException, OnModuleInit } from '@nestjs/common';
+import {
+  Injectable,
+  Logger,
+  NotFoundException,
+  BadRequestException,
+  OnModuleInit,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { Grupo } from './entities/grupo.entity';
@@ -40,22 +46,55 @@ export class GruposService implements OnModuleInit {
       this.logger.log('Creando grupos de facultades ULEAM...');
 
       const facultades = [
-        { nombre: 'Facultad de Ciencias Empresariales', descripcion: 'Administración, Contabilidad, Negocios Internacionales, Marketing' },
-        { nombre: 'Facultad de Ingeniería', descripcion: 'Sistemas Computacionales, Civil, Industrial, Electrónica' },
-        { nombre: 'Facultad de Medicina', descripcion: 'Medicina, Enfermería, Odontología' },
-        { nombre: 'Facultad de Derecho', descripcion: 'Derecho y Ciencias Políticas' },
-        { nombre: 'Facultad de Psicología', descripcion: 'Psicología Clínica, Psicología Educativa, Neuropsicología' },
-        { nombre: 'Facultad de Ciencias Sociales', descripcion: 'Trabajo Social, Comunicación, Sociología' },
-        { nombre: 'Facultad de Educación', descripcion: 'Pedagogía, Educación Inicial, Educación Básica' },
-        { nombre: 'Facultad de Bellas Artes', descripcion: 'Artes Plásticas, Diseño Gráfico, Música' },
-        { nombre: 'Estudiantes Generales', descripcion: 'Estudiantes sin facultad asignada o en proceso de admisión' },
+        {
+          nombre: 'Facultad de Ciencias Empresariales',
+          descripcion:
+            'Administración, Contabilidad, Negocios Internacionales, Marketing',
+        },
+        {
+          nombre: 'Facultad de Ingeniería',
+          descripcion:
+            'Sistemas Computacionales, Civil, Industrial, Electrónica',
+        },
+        {
+          nombre: 'Facultad de Medicina',
+          descripcion: 'Medicina, Enfermería, Odontología',
+        },
+        {
+          nombre: 'Facultad de Derecho',
+          descripcion: 'Derecho y Ciencias Políticas',
+        },
+        {
+          nombre: 'Facultad de Psicología',
+          descripcion:
+            'Psicología Clínica, Psicología Educativa, Neuropsicología',
+        },
+        {
+          nombre: 'Facultad de Ciencias Sociales',
+          descripcion: 'Trabajo Social, Comunicación, Sociología',
+        },
+        {
+          nombre: 'Facultad de Educación',
+          descripcion: 'Pedagogía, Educación Inicial, Educación Básica',
+        },
+        {
+          nombre: 'Facultad de Bellas Artes',
+          descripcion: 'Artes Plásticas, Diseño Gráfico, Música',
+        },
+        {
+          nombre: 'Estudiantes Generales',
+          descripcion:
+            'Estudiantes sin facultad asignada o en proceso de admisión',
+        },
       ];
 
       for (const grupo of facultades) {
         await this.gruposRepository.save(this.gruposRepository.create(grupo));
       }
 
-      this.logger.log(`Seed completado: ${facultades.length} grupos de facultades creados`);
+      this.logger.log(
+        `Seed completado: ${facultades.length} grupos de facultades creados`,
+      );
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : String(err);
       this.logger.error(`Error en seed de grupos: ${msg}`);
@@ -84,9 +123,16 @@ export class GruposService implements OnModuleInit {
   }
 
   async remove(id: number) {
-    const grupo = await this.findOne(id);
-    await this.usersRepository.update({ grupoId: id }, { grupoId: null });
-    return this.gruposRepository.remove(grupo);
+    return this.gruposRepository.manager.transaction(async (manager) => {
+      const grupo = await manager.findOne(Grupo, {
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+      });
+      if (!grupo)
+        throw new NotFoundException(`El grupo con ID ${id} no existe`);
+      await manager.update(User, { grupoId: id }, { grupoId: null });
+      return manager.remove(Grupo, grupo);
+    });
   }
 
   async getGrupoStudents(grupoId: number) {
@@ -96,7 +142,11 @@ export class GruposService implements OnModuleInit {
       select: { id: true, nombre: true, email: true },
       order: { nombre: 'ASC', id: 'ASC' },
     });
-    return students.map(s => ({ id: s.id, nombre: s.nombre, email: s.email }));
+    return students.map((s) => ({
+      id: s.id,
+      nombre: s.nombre,
+      email: s.email,
+    }));
   }
 
   async getGrupoStudentCount(grupoId: number) {
@@ -110,13 +160,13 @@ export class GruposService implements OnModuleInit {
       relations: ['test'],
     });
     return assignments
-      .filter(a => a.test)
-      .map(a => ({
+      .filter((a) => a.test)
+      .map((a) => ({
         assignmentId: a.id,
-        id: a.test!.id,
-        nombre: a.test!.nombre,
-        tipo: a.test!.tipo,
-        activo: a.test!.activo,
+        id: a.test.id,
+        nombre: a.test.nombre,
+        tipo: a.test.tipo,
+        activo: a.test.activo,
       }));
   }
 
@@ -200,19 +250,28 @@ export class GruposService implements OnModuleInit {
   }
 
   async removeAssignment(assignmentId: number) {
-    const assignment = await this.assignmentsRepository.findOne({ where: { id: assignmentId } });
+    const assignment = await this.assignmentsRepository.findOne({
+      where: { id: assignmentId },
+    });
     if (!assignment) throw new NotFoundException('La asignación no existe');
     return this.assignmentsRepository.remove(assignment);
   }
 
   async removeTestAssignments(testId: number) {
-    const assignments = await this.assignmentsRepository.find({ where: { testId } });
+    const assignments = await this.assignmentsRepository.find({
+      where: { testId },
+    });
     await this.assignmentsRepository.remove(assignments);
     return { removed: assignments.length };
   }
 
-  async isTestAvailableForStudent(testId: number, studentId: number): Promise<boolean> {
-    const student = await this.usersRepository.findOne({ where: { id: studentId } });
+  async isTestAvailableForStudent(
+    testId: number,
+    studentId: number,
+  ): Promise<boolean> {
+    const student = await this.usersRepository.findOne({
+      where: { id: studentId },
+    });
 
     const directAssignment = await this.assignmentsRepository.findOne({
       where: { testId, estudianteId: studentId },

@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, Logger } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Pregunta } from './entities/pregunta.entity';
@@ -7,8 +7,6 @@ import { UpdatePreguntaDto } from './dto/update-pregunta.dto';
 
 @Injectable()
 export class PreguntasService {
-  private readonly logger = new Logger(PreguntasService.name);
-
   constructor(
     @InjectRepository(Pregunta)
     private preguntasRepository: Repository<Pregunta>,
@@ -37,7 +35,8 @@ export class PreguntasService {
 
   async findOne(id: number) {
     const pregunta = await this.preguntasRepository.findOne({ where: { id } });
-    if (!pregunta) throw new NotFoundException(`La pregunta con ID ${id} no existe`);
+    if (!pregunta)
+      throw new NotFoundException(`La pregunta con ID ${id} no existe`);
     return pregunta;
   }
 
@@ -83,7 +82,9 @@ export class PreguntasService {
 
   async moveDown(id: number) {
     const pregunta = await this.findOne(id);
-    const maxOrden = await this.preguntasRepository.count({ where: { testId: pregunta.testId } });
+    const maxOrden = await this.preguntasRepository.count({
+      where: { testId: pregunta.testId },
+    });
     if (pregunta.orden >= maxOrden - 1) return pregunta;
 
     const siguiente = await this.preguntasRepository.findOne({

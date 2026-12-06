@@ -15,6 +15,8 @@ import { User } from '../src/auth/entities/user.entity';
 import { JWT_SCOPE } from '../src/auth/auth.config';
 import { AllExceptionsFilter } from '../src/common/filters/http-exception.filter';
 import { Pregunta } from '../src/preguntas/entities/pregunta.entity';
+import { Grupo } from '../src/grupos/entities/grupo.entity';
+import { TestAssignment } from '../src/grupos/entities/test-assignment.entity';
 import { databaseOptions } from '../src/database/database-options';
 import { Baseline1760000000000 } from '../src/database/migrations/1760000000000-baseline';
 import { EvaluationAttempt } from '../src/resultados/entities/evaluation-attempt.entity';
@@ -544,6 +546,37 @@ describe('AppController (e2e)', () => {
       .get('/api/resultados')
       .auth(token, { type: 'bearer' })
       .expect(403);
+  });
+
+  it('protects administrative read views and preserves HTTP errors for invalid identifiers', async () => {
+    const adminToken = await login(admin);
+    const studentToken = await login();
+    const api = request(server);
+
+    for (const route of [
+      '/api/auth/students/page',
+      '/api/gestion/resumen',
+      '/api/tests/1/edicion',
+      '/api/grupos/assignments/1?kind=estudiante',
+    ]) {
+      await api.get(route).expect(401);
+      await api.get(route).auth(studentToken, bearer).expect(403);
+    }
+
+    const invalid = await api
+      .get('/api/grupos/assignments/2147483648')
+      .auth(adminToken, bearer)
+      .query({ kind: 'grupo' })
+      .expect(400);
+    expect(invalid.body).toMatchObject({
+      statusCode: 400,
+      message: ['Identificador de cuestionario inválido.'],
+    });
+
+    await api
+      .get('/api/resultados/intentos/no-es-un-uuid')
+      .auth(studentToken, bearer)
+      .expect(400);
   });
 
   it('uses the current database role even with a signed administrative claim', async () => {
@@ -1406,6 +1439,132 @@ describe('AppController (e2e)', () => {
       ),
     ).toMatchObject({ asignado: true });
   });
+  it('rolls back group deletion and commits only the intended changes when retried', async () => {
+    const administrator = await login(admin);
+    const account = {
+      email: 'borrado-grupo@example.test',
+      password: randomBytes(24).toString('hex'),
+    };
+    const api = request(server);
+    const creation = await api
+      .post('/api/grupos')
+      .auth(administrator, bearer)
+      .send({ nombre: 'Grupo sintético de rollback', descripcion: 'Prueba' })
+      .expect(201);
+    const { id: groupId, ...deletedBody } = creation.body as Grupo;
+    const users = source.getRepository(User);
+    const student = await users.save(
+      users.create({
+        email: account.email,
+        nombre: 'Estudiante del grupo sintético',
+        password: await hash(account.password, 10),
+        rol: 'student',
+        grupoId: groupId,
+      }),
+    );
+    const token = await login(account);
+    const questionnaires = await api
+      .get('/api/tests')
+      .auth(administrator, bearer)
+      .expect(200);
+    const chaside = (
+      questionnaires.body as Array<{ id: number; tipo: string }>
+    ).find(({ tipo }) => tipo === 'CHASIDE');
+    if (!chaside) throw new Error('Missing synthetic CHASIDE fixture');
+    const assignments = source.getRepository(TestAssignment);
+    const byGroup = await assignments.save({
+      testId: chaside.id,
+      grupoId: groupId,
+    });
+    const direct = await assignments.save({
+      testId: chaside.id,
+      estudianteId: student.id,
+    });
+    const questions = await api
+      .get(`/api/tests/${chaside.id}/preguntas`)
+      .auth(token, bearer)
+      .expect(200);
+    const attemptId = await startAttempt(
+      chaside.id,
+      String(questions.headers['x-catalog-version']),
+      token,
+    );
+    await api
+      .post('/api/resultados')
+      .auth(token, bearer)
+      .send({
+        attemptId,
+        respuestas: Object.fromEntries(
+          (questions.body as Pregunta[]).map(({ id }) => [id, 'Sí']),
+        ),
+      })
+      .expect(201);
+
+    const groups = source.getRepository(Grupo);
+    const attempts = source.getRepository(EvaluationAttempt);
+    const results = source.getRepository(Resultado);
+    const inventory = async () => ({
+      group: await groups.findOneBy({ id: groupId }),
+      user: await users.findOneOrFail({
+        where: { id: student.id },
+        select: {
+          id: true,
+          nombre: true,
+          email: true,
+          rol: true,
+          grupoId: true,
+        },
+      }),
+      byGroup: await assignments.findOneBy({ id: byGroup.id }),
+      direct: await assignments.findOneByOrFail({ id: direct.id }),
+      attempt: await attempts.findOneByOrFail({ id: attemptId }),
+      result: await results.findOneByOrFail({ attemptId }),
+    });
+    const before = await inventory();
+    const route = `/api/grupos/${groupId}`;
+    await api.delete(route).expect(401);
+    await api.delete(route).auth(token, bearer).expect(403);
+    expect(await inventory()).toEqual(before);
+
+    await source.query(`
+      CREATE FUNCTION fail_synthetic_group_delete() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN
+        RAISE EXCEPTION 'Fallo sintético después de eliminar el grupo';
+      END;
+      $$;
+      CREATE TRIGGER fail_synthetic_group_delete AFTER DELETE ON grupos
+        FOR EACH ROW EXECUTE FUNCTION fail_synthetic_group_delete();
+    `);
+    try {
+      const failed = await api
+        .delete(route)
+        .auth(administrator, bearer)
+        .expect(500);
+      expect(failed.body).toMatchObject({
+        message: ['Error interno del servidor'],
+      });
+      expect(await inventory()).toEqual(before);
+    } finally {
+      await source.query(`
+        DROP TRIGGER fail_synthetic_group_delete ON grupos;
+        DROP FUNCTION fail_synthetic_group_delete();
+      `);
+    }
+
+    const removed = await api
+      .delete(route)
+      .auth(administrator, bearer)
+      .expect(200);
+    expect(removed.body).toEqual(deletedBody);
+    expect(await inventory()).toEqual({
+      ...before,
+      group: null,
+      user: { ...before.user, grupoId: null },
+      byGroup: null,
+    });
+    await api.delete(route).auth(administrator, bearer).expect(404);
+  });
+
   describe('retired question imports', () => {
     const path = '/api/preguntas/bulk';
 
