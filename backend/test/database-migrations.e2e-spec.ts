@@ -53,13 +53,16 @@ describe('PostgreSQL migrations (e2e)', () => {
     }
   }
 
-  async function migrateToPhase4() {
+  async function migrateLegacyPhase(count: 2 | 3) {
     const old = await new DataSource({
       ...db.options,
-      migrations: Object.values(databaseOptions().migrations ?? {}).slice(0, 2),
+      migrations: Object.values(databaseOptions().migrations ?? {}).slice(
+        0,
+        count,
+      ),
     }).initialize();
     try {
-      expect(await old.runMigrations()).toHaveLength(2);
+      expect(await old.runMigrations()).toHaveLength(count);
     } finally {
       await old.destroy();
     }
@@ -159,7 +162,7 @@ describe('PostgreSQL migrations (e2e)', () => {
       'migraciones pendientes',
     );
     expect(await hasMigrationTable()).toBe(false);
-    await expect(migrateDatabase(db)).resolves.toHaveLength(3);
+    await expect(migrateDatabase(db)).resolves.toHaveLength(4);
     await expect(migrateDatabase(db)).resolves.toEqual([]);
     await expect(checkDatabaseSchema(db.manager)).resolves.toBe('listo');
     const appConnection = await openCheckedDataSource(db.options);
@@ -167,7 +170,7 @@ describe('PostgreSQL migrations (e2e)', () => {
   });
 
   it('migrates a Phase 4 database incrementally without rewriting historical data', async () => {
-    await migrateToPhase4();
+    await migrateLegacyPhase(2);
     await addLegacyResult();
     const historical = await db.query<Array<Record<string, unknown>>>(
       'SELECT * FROM resultados',
@@ -179,6 +182,7 @@ describe('PostgreSQL migrations (e2e)', () => {
     const applied = await migrateDatabase(db);
     expect(applied.map((row) => row.name)).toEqual([
       'QuestionnairePublications1760000002000',
+      'PerformanceIndexes1760000003000',
     ]);
     expect(await db.query('SELECT * FROM resultados')).toEqual(historical);
     await expect(verifyMigrationSource(db)).resolves.toBe('listo');
@@ -193,7 +197,7 @@ describe('PostgreSQL migrations (e2e)', () => {
       'migraciones pendientes',
     );
     expect(await hasMigrationTable()).toBe(false);
-    await expect(migrateDatabase(db)).resolves.toHaveLength(3);
+    await expect(migrateDatabase(db)).resolves.toHaveLength(4);
     expect(await db.query('SELECT * FROM resultados')).toEqual(
       (before as Array<Record<string, unknown>>).map((row) => ({
         ...row,
@@ -266,6 +270,11 @@ describe('PostgreSQL migrations (e2e)', () => {
 
   it.each([
     [
+      'missing performance index',
+      'DROP INDEX ix_results_type_date_id',
+      'Índices de rendimiento incompatibles',
+    ],
+    [
       'changed instrument allowlist',
       `ALTER TABLE evaluation_catalogs DROP CONSTRAINT evaluation_catalogs_instrumento_check,
         ADD CHECK (instrumento::text = ANY (ARRAY[('CHASIDE'::varchar)::text, ('OTHER'::varchar)::text]))`,
@@ -308,12 +317,15 @@ describe('PostgreSQL migrations (e2e)', () => {
       'UPDATE migrations SET id = 10 - id',
       'desordenadas',
     ],
-  ])('rejects a Phase 5 schema with %s', async (_description, sql, problem) => {
-    await migrateDatabase(db);
-    await db.query(sql);
-    await expect(verifyMigrationSource(db)).rejects.toThrow(problem);
-    await expect(openCheckedDataSource(db.options)).rejects.toThrow(problem);
-  });
+  ])(
+    'rejects a migrated schema with %s',
+    async (_description, sql, problem) => {
+      await migrateDatabase(db);
+      await db.query(sql);
+      await expect(verifyMigrationSource(db)).rejects.toThrow(problem);
+      await expect(openCheckedDataSource(db.options)).rejects.toThrow(problem);
+    },
+  );
 
   it('rolls back the baseline DDL and history when creating the second migration fails', async () => {
     await db.query(`
@@ -333,18 +345,45 @@ describe('PostgreSQL migrations (e2e)', () => {
     await expect(checkDatabaseSchema(db.manager)).resolves.toBe('vacio');
     expect(await hasMigrationTable()).toBe(false);
     await db.query('DROP EVENT TRIGGER fail_test_migration');
-    await expect(migrateDatabase(db)).resolves.toHaveLength(3);
+    await expect(migrateDatabase(db)).resolves.toHaveLength(4);
+  });
+
+  it('rolls back earlier index creation if the performance migration fails', async () => {
+    await migrateLegacyPhase(3);
+    await addLegacyResult();
+    const original: unknown = await db.query('SELECT * FROM resultados');
+    await db.query(
+      'CREATE INDEX ix_assignments_group_test ON test_assignments (id)',
+    );
+    await expect(migrateDatabase(db)).rejects.toThrow(
+      'ix_assignments_group_test',
+    );
+    await expect(verifyMigrationSource(db)).resolves.toBe('fase5');
+    expect(
+      await db.query(
+        "SELECT to_regclass('public.ix_assignments_student_test') AS created",
+      ),
+    ).toEqual([{ created: null }]);
+    expect(await db.query('SELECT * FROM resultados')).toEqual(original);
+    await db.query('DROP INDEX ix_assignments_group_test');
+    const applied = await migrateDatabase(db);
+    expect(applied.map(({ name }) => name)).toEqual([
+      'PerformanceIndexes1760000003000',
+    ]);
+    await expect(migrateDatabase(db)).resolves.toEqual([]);
   });
 
   it.each([
-    ['heredado', 3],
-    ['fase4', 1],
+    ['heredado', 4],
+    ['fase4', 2],
+    ['fase5', 1],
     ['listo', 0],
   ] as const)(
     'restores a custom-format backup from %s without schema changes',
     async (state, pending) => {
       if (state === 'heredado') await legacy();
-      else if (state === 'fase4') await migrateToPhase4();
+      else if (state === 'fase4') await migrateLegacyPhase(2);
+      else if (state === 'fase5') await migrateLegacyPhase(3);
       else await migrateDatabase(db);
       await expect(verifyMigrationSource(db)).resolves.toBe(state);
       await addLegacyResult();
@@ -380,6 +419,21 @@ describe('PostgreSQL migrations (e2e)', () => {
           backupFile,
         ]);
         await expect(verifyMigrationSource(restored)).resolves.toBe(state);
+        if (state === 'fase5') {
+          await expect(openCheckedDataSource(restored.options)).rejects.toThrow(
+            'migraciones pendientes',
+          );
+        }
+        if (state === 'listo') {
+          const history: unknown = await db.query(
+            'SELECT name, timestamp FROM migrations ORDER BY id',
+          );
+          expect(
+            await restored.query(
+              'SELECT name, timestamp FROM migrations ORDER BY id',
+            ),
+          ).toEqual(history);
+        }
         await expect(migrateDatabase(restored)).resolves.toHaveLength(pending);
         await expect(verifyMigrationSource(restored)).resolves.toBe('listo');
         await expect(migrateDatabase(restored)).resolves.toEqual([]);

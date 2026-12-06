@@ -7,6 +7,7 @@ import api, { permissionError } from '../services/api';
 import type { Grupo } from '../types';
 
 type Student = { id: number; nombre: string; email: string; grupoId: number | null };
+type StudentPage = { data: Student[]; page: number; totalPages: number };
 type Member = { id: number; nombre: string; email: string };
 type Recipient = { id: number; nombre: string; assignmentId: number };
 type Status = { id: number; nombre: string; asignado: boolean; completados: number };
@@ -19,7 +20,9 @@ function useResource<T>(path: string | null) {
     const controller = new AbortController();
     void api
       .get<T>(path, { signal: controller.signal })
-      .then(({ data }) => setRecord({ path, data }))
+      .then(({ data }) => {
+        if (!controller.signal.aborted) setRecord({ path, data });
+      })
       .catch(() => {
         if (!controller.signal.aborted) setRecord({ path, failed: true });
       });
@@ -33,11 +36,21 @@ function useResource<T>(path: string | null) {
 }
 
 export function Estudiantes() {
-  const students = useResource<Student[]>('/auth/students');
   const groups = useResource<Grupo[]>('/grupos');
   const [search, setSearch] = useState('');
-  const [group, setGroup] = useState('');
-  const [page, setPage] = useState(0);
+  const [filters, setFilters] = useState({ search: '', group: '', page: 1 });
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setFilters((current) =>
+        current.search === search ? current : { ...current, search, page: 1 },
+      );
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+  const params = new URLSearchParams({ page: String(filters.page) });
+  if (filters.search) params.set('search', filters.search);
+  if (filters.group) params.set('group', filters.group);
+  const studentPage = useResource<StudentPage>(`/auth/students/page?${params}`);
   const [selected, setSelected] = useState<Student>();
   const [edit, setEdit] = useState<{ student: Student; grupoId: string }>();
   const [busy, setBusy] = useState(false);
@@ -46,14 +59,8 @@ export function Estudiantes() {
   const detail = useResource<Status[]>(
     selected ? `/gestion/estudiantes/${selected.id}/evaluaciones` : null,
   );
-  const filtered =
-    students.data?.filter(
-      (s) =>
-        `${s.nombre} ${s.email}`.toLowerCase().includes(search.toLowerCase()) &&
-        (group === '' || (group === 'none' ? s.grupoId === null : String(s.grupoId) === group)),
-    ) ?? [];
-  const pageCount = Math.max(1, Math.ceil(filtered.length / 10));
-  const current = Math.min(page, pageCount - 1);
+  const current = studentPage.data?.page ?? 1;
+  const pageCount = studentPage.data?.totalPages ?? 1;
   async function assignGroup() {
     if (!edit) return;
     setBusy(true);
@@ -63,7 +70,7 @@ export function Estudiantes() {
       await api.patch(`/auth/students/${edit.student.id}/grupo`, {
         grupoId: edit.grupoId ? Number(edit.grupoId) : null,
       });
-      students.refresh();
+      studentPage.refresh();
       detail.refresh();
       setEdit(undefined);
       setMessage('Grupo actualizado.');
@@ -79,7 +86,7 @@ export function Estudiantes() {
         title="Estudiantes"
         description="Consulta sus grupos, asignaciones y evaluaciones realizadas."
       />
-      {(students.failed || groups.failed || error) && (
+      {(studentPage.failed || groups.failed || error) && (
         <Notice kind="error">{error || 'No se pudieron cargar los datos.'}</Notice>
       )}
       {message && <Notice kind="success">{message}</Notice>}
@@ -89,20 +96,18 @@ export function Estudiantes() {
           <input
             className="input"
             value={search}
-            onChange={(e) => {
-              setSearch(e.target.value);
-              setPage(0);
-            }}
+            maxLength={150}
+            onChange={(e) => setSearch(e.target.value)}
           />
         </label>
         <label className="field">
           <span>Grupo</span>
           <select
             className="input"
-            value={group}
+            value={filters.group}
             onChange={(e) => {
-              setGroup(e.target.value);
-              setPage(0);
+              const group = e.target.value;
+              setFilters((current) => ({ ...current, group, page: 1 }));
             }}
           >
             <option value="">Todos</option>
@@ -115,9 +120,11 @@ export function Estudiantes() {
           </select>
         </label>
       </div>
-      {!students.data && !students.failed && <Notice>Cargando estudiantes…</Notice>}
-      {students.data && !filtered.length && <Empty title="No se encontraron estudiantes" />}
-      {!!filtered.length && (
+      {!studentPage.data && !studentPage.failed && <Notice>Cargando estudiantes…</Notice>}
+      {studentPage.data && !studentPage.data.data.length && (
+        <Empty title="No se encontraron estudiantes" />
+      )}
+      {!!studentPage.data?.data.length && (
         <div className="panel">
           <div
             className="table-wrap"
@@ -134,7 +141,7 @@ export function Estudiantes() {
                 </tr>
               </thead>
               <tbody>
-                {filtered.slice(current * 10, (current + 1) * 10).map((s) => (
+                {studentPage.data.data.map((s) => (
                   <tr key={s.id}>
                     <td>{s.nombre}</td>
                     <td>{s.email}</td>
@@ -159,16 +166,20 @@ export function Estudiantes() {
             </table>
           </div>
           <div className="actions mt-4">
-            <button className="button" disabled={!current} onClick={() => setPage(current - 1)}>
+            <button
+              className="button"
+              disabled={current <= 1}
+              onClick={() => setFilters((state) => ({ ...state, page: current - 1 }))}
+            >
               Anterior
             </button>
             <span className="quiet">
-              Página {current + 1} de {pageCount}
+              Página {current} de {pageCount}
             </span>
             <button
               className="button"
-              disabled={current >= pageCount - 1}
-              onClick={() => setPage(current + 1)}
+              disabled={current >= pageCount}
+              onClick={() => setFilters((state) => ({ ...state, page: current + 1 }))}
             >
               Siguiente
             </button>
@@ -385,10 +396,97 @@ export function Grupos() {
   );
 }
 
+function AssignmentList({
+  testId,
+  kind,
+  onRemove,
+}: {
+  testId: string;
+  kind: 'grupo' | 'estudiante';
+  onRemove: (recipient: Recipient) => void;
+}) {
+  const title = kind === 'grupo' ? 'Grupos asignados' : 'Estudiantes asignados';
+  const [draft, setDraft] = useState('');
+  const [search, setSearch] = useState('');
+  const [cursors, setCursors] = useState([0]);
+  const params = new URLSearchParams({ kind, after: String(cursors.at(-1)) });
+  if (search) params.set('search', search);
+  const { data, failed } = useResource<{ data: Recipient[]; total: number; next: number | null }>(
+    `/grupos/assignments/${testId}?${params}`,
+  );
+  return (
+    <section className="panel">
+      <h2>{title}</h2>
+      <form
+        className="actions mt-3"
+        onSubmit={(event) => {
+          event.preventDefault();
+          setSearch(draft);
+          setCursors([0]);
+        }}
+      >
+        <label className="field">
+          Filtrar {kind === 'grupo' ? 'grupos' : 'estudiantes'} asignados
+          <input
+            className="input"
+            value={draft}
+            maxLength={150}
+            onChange={(e) => setDraft(e.target.value)}
+          />
+        </label>
+        <button className="button">Filtrar</button>
+      </form>
+      {failed && <Notice kind="error">No se pudieron cargar las asignaciones.</Notice>}
+      {!data && !failed && <Notice>Cargando asignaciones…</Notice>}
+      {data && (
+        <>
+          {data.data.length === 0 ? (
+            <p className="quiet mt-3">Sin asignaciones en esta página.</p>
+          ) : (
+            <ul className="mt-3 space-y-2">
+              {data.data.map((recipient) => (
+                <li key={recipient.assignmentId} className="actions justify-between">
+                  {recipient.nombre}
+                  <button className="button" onClick={() => onRemove(recipient)}>
+                    Retirar
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="actions mt-4">
+            <button
+              className="button"
+              disabled={cursors.length === 1}
+              onClick={() => setCursors((stack) => stack.slice(0, -1))}
+            >
+              Anterior
+            </button>
+            <span className="quiet" aria-live="polite">
+              Página {cursors.length} · {data.total} asignaciones
+            </span>
+            <button
+              className="button"
+              disabled={data.next === null}
+              onClick={() => {
+                if (data.next !== null) {
+                  const next = data.next;
+                  setCursors((stack) => [...stack, next]);
+                }
+              }}
+            >
+              Siguiente
+            </button>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
 export function Asignaciones() {
   const { tests } = useTests();
   const groups = useResource<Grupo[]>('/grupos');
-  const students = useResource<Student[]>('/auth/students');
   const [testId, setTestId] = useState('');
   const [kind, setKind] = useState<'grupos' | 'estudiantes'>('grupos');
   const [target, setTarget] = useState('');
@@ -396,10 +494,18 @@ export function Asignaciones() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
-  const list = useResource<{ grupos: Recipient[]; estudiantes: Recipient[] }>(
-    testId ? `/grupos/assignments/${testId}` : null,
+  const [revision, setRevision] = useState(0);
+  const [recipientSearch, setRecipientSearch] = useState('');
+  const [recipientPage, setRecipientPage] = useState(1);
+  const recipientParams = new URLSearchParams({
+    page: String(recipientPage),
+    limit: '20',
+    search: recipientSearch,
+  });
+  const students = useResource<StudentPage>(
+    kind === 'estudiantes' && testId ? `/auth/students/page?${recipientParams}` : null,
   );
-  const recipients = kind === 'grupos' ? groups.data : students.data;
+  const recipients = kind === 'grupos' ? groups.data : students.data?.data;
   async function apply() {
     setBusy(true);
     setError('');
@@ -417,7 +523,7 @@ export function Asignaciones() {
         await api.delete(`/grupos/assignments/${operation.assignmentId}`);
         setMessage('Asignación retirada.');
       }
-      list.refresh();
+      setRevision((value) => value + 1);
       setOperation(undefined);
       setTarget('');
     } catch (e) {
@@ -433,7 +539,7 @@ export function Asignaciones() {
         title="Asignaciones"
         description="Da acceso a cuestionarios por grupo o a un estudiante concreto."
       />
-      {(error || list.failed || groups.failed || students.failed) && (
+      {(error || groups.failed || students.failed) && (
         <Notice kind="error">
           {error || 'No se pudieron cargar las asignaciones o sus destinatarios.'}
         </Notice>
@@ -490,45 +596,63 @@ export function Asignaciones() {
             >
               <option value="">Seleccionar</option>
               {recipients?.map((r) => (
-                <option
-                  key={r.id}
-                  value={r.id}
-                  disabled={list.data?.[kind].some((x) => x.id === r.id)}
-                >
+                <option key={r.id} value={r.id}>
                   {r.nombre}
                 </option>
               ))}
             </select>
           </label>
         </div>
+        {kind === 'estudiantes' && testId && (
+          <div className="actions">
+            <label className="field">
+              Buscar destinatario
+              <input
+                className="input"
+                maxLength={150}
+                value={recipientSearch}
+                onChange={(e) => {
+                  setTarget('');
+                  setRecipientPage(1);
+                  setRecipientSearch(e.target.value);
+                }}
+              />
+            </label>
+            <button
+              type="button"
+              className="button"
+              disabled={!students.data || students.data.page <= 1}
+              onClick={() => {
+                setTarget('');
+                setRecipientPage((page) => page - 1);
+              }}
+            >
+              Anterior
+            </button>
+            <button
+              type="button"
+              className="button"
+              disabled={!students.data || students.data.page >= students.data.totalPages}
+              onClick={() => {
+                setTarget('');
+                setRecipientPage((page) => page + 1);
+              }}
+            >
+              Siguiente
+            </button>
+            {!students.data && !students.failed && <Notice>Cargando destinatarios…</Notice>}
+          </div>
+        )}
         <div>
           <button className="button button-primary" disabled={!testId || !target}>
             Revisar asignación
           </button>
         </div>
       </form>
-      {testId && !list.data && !list.failed && <Notice>Cargando asignaciones…</Notice>}
-      {list.data && (
-        <div className="record-grid">
-          {(['grupos', 'estudiantes'] as const).map((key) => (
-            <section className="panel" key={key}>
-              <h2>{key === 'grupos' ? 'Grupos asignados' : 'Estudiantes asignados'}</h2>
-              {!list.data![key].length ? (
-                <p className="quiet mt-3">Sin asignaciones.</p>
-              ) : (
-                <ul className="mt-3 space-y-2">
-                  {list.data![key].map((r) => (
-                    <li key={r.assignmentId} className="actions justify-between">
-                      {r.nombre}
-                      <button className="button" onClick={() => setOperation(r)}>
-                        Retirar
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </section>
-          ))}
+      {testId && (
+        <div key={`${testId}:${revision}`} className="record-grid">
+          <AssignmentList testId={testId} kind="grupo" onRemove={setOperation} />
+          <AssignmentList testId={testId} kind="estudiante" onRemove={setOperation} />
         </div>
       )}
       {operation && (

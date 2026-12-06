@@ -3,9 +3,10 @@ import contract from './schema-contract.pg17.json';
 import questionnaireContract from './questionnaire-schema.pg17.json';
 import { inspectSchema } from './schema-inspection';
 import type { SchemaShape, TableShape } from './schema-inspection';
+import { phase6Indexes } from './migrations/1760000003000-performance-indexes';
 
 type Reader = Pick<EntityManager, 'query'> | Pick<QueryRunner, 'query'>;
-export type SchemaState = 'vacio' | 'heredado' | 'fase4' | 'listo';
+export type SchemaState = 'vacio' | 'heredado' | 'fase4' | 'fase5' | 'listo';
 
 const baseline = { name: 'Baseline1760000000000', timestamp: '1760000000000' };
 const attempts = {
@@ -18,6 +19,10 @@ const current: SchemaShape = { ...phase4, ...questionnaireContract };
 const publications = {
   name: 'QuestionnairePublications1760000002000',
   timestamp: '1760000002000',
+};
+const performance = {
+  name: 'PerformanceIndexes1760000003000',
+  timestamp: '1760000003000',
 };
 const knownTables = new Set(
   Object.keys(current).map((name) => name.toLowerCase()),
@@ -97,10 +102,17 @@ export async function checkDatabaseSchema(
         'SELECT name, timestamp::text AS timestamp FROM public.migrations ORDER BY id',
       )) as Array<typeof baseline>)
     : [];
-  const allApplied = isSame(history, [baseline, attempts, publications]);
+  const allApplied = isSame(history, [
+    baseline,
+    attempts,
+    publications,
+    performance,
+  ]);
+  const phase5Applied = isSame(history, [baseline, attempts, publications]);
   const phase4Applied = isSame(history, [baseline, attempts]);
   if (
     !allApplied &&
+    !phase5Applied &&
     !phase4Applied &&
     !isSame(history, []) &&
     !isSame(history, [baseline])
@@ -113,7 +125,8 @@ export async function checkDatabaseSchema(
   const relevant = Object.keys(tables).filter((name) => name !== 'migrations');
   if (relevant.length === 0 && history.length === 0) return 'vacio';
 
-  const expected = allApplied ? current : phase4Applied ? phase4 : legacy;
+  const expected =
+    allApplied || phase5Applied ? current : phase4Applied ? phase4 : legacy;
   const problems = Object.entries(expected).flatMap(([name, shape]) =>
     describeDifference(name, tables[name], shape),
   );
@@ -131,7 +144,31 @@ export async function checkDatabaseSchema(
     throw new SchemaCompatibilityError(
       `Esquema incompatible. ${problems.join('. ')}`,
     );
-  return allApplied ? 'listo' : phase4Applied ? 'fase4' : 'heredado';
+  if (allApplied) {
+    await checkPerformanceIndexes(reader);
+    return 'listo';
+  }
+  return phase5Applied ? 'fase5' : phase4Applied ? 'fase4' : 'heredado';
+}
+
+async function checkPerformanceIndexes(reader: Reader): Promise<void> {
+  const names = Object.keys(phase6Indexes) as Array<keyof typeof phase6Indexes>;
+  const rows = (await reader.query(
+    `SELECT c.relname AS name, pg_get_indexdef(c.oid) AS definition
+    FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid
+    WHERE c.relnamespace = 'public'::regnamespace AND c.relname = ANY($1::text[])
+      AND i.indisvalid AND i.indisready`,
+    [names],
+  )) as Array<{ name: string; definition: string }>;
+  const observed = new Map(rows.map((row) => [row.name, row.definition]));
+  const mismatches = names.filter(
+    (name) => observed.get(name) !== phase6Indexes[name],
+  );
+  if (mismatches.length) {
+    throw new SchemaCompatibilityError(
+      `Índices de rendimiento incompatibles: ${mismatches.join(', ')}`,
+    );
+  }
 }
 
 /** Relationships without declarative constraints in the legacy schema. Gets counts, not records. */

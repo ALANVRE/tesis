@@ -7,7 +7,7 @@ Las rutas de esta tabla tienen el prefijo `/api`. Las rutas protegidas devuelven
 | `POST /auth/login` | Credenciales válidas | Sí | Sí |
 | `POST /auth/sso` | Deshabilitado (503) | 503 | 503 |
 | `GET /`, `GET /auth/me` | 401 | Sí | Sí |
-| `GET /auth/students`, `PATCH /auth/students/:id/grupo` | 401 | Sí | 403 |
+| `GET /auth/students/page`, `PATCH /auth/students/:id/grupo` | 401 | Sí | 403 |
 | `GET /tests`, `POST /tests`, `PATCH /tests/:id`, `PATCH /tests/:id/toggle`, `DELETE /tests/:id` | 401 | Sí | 403 |
 | `GET /tests/available` | 401 | 403 | Solo asignados |
 | `GET /tests/:id`, `GET /tests/:id/preguntas` | 401 | Sí | Solo asignados |

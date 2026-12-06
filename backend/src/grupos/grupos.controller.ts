@@ -7,11 +7,14 @@ import {
   Patch,
   Param,
   Delete,
+  ParseIntPipe,
+  Query,
 } from '@nestjs/common';
 import { GruposService } from './grupos.service';
 import { CreateGrupoDto } from './dto/create-grupo.dto';
 import { UpdateGrupoDto } from './dto/update-grupo.dto';
 import { AssignTestDto } from './dto/assign-test.dto';
+import { AssignmentPageDto } from './dto/assignment-page.dto';
 
 @Roles(['admin'])
 @Controller('grupos')
@@ -34,8 +37,11 @@ export class GruposController {
   }
 
   @Get('assignments/:testId')
-  getTestAssignments(@Param('testId') testId: string) {
-    return this.gruposService.getTestAssignments(+testId);
+  getTestAssignments(
+    @Param('testId', ParseIntPipe) testId: number,
+    @Query() query: AssignmentPageDto,
+  ) {
+    return this.gruposService.getTestAssignments(testId, query);
   }
 
   @Delete('assignments/:assignmentId')

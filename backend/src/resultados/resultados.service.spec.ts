@@ -6,10 +6,20 @@ import { ResultadosService } from './resultados.service';
 
 describe('ResultadosService', () => {
   let service: ResultadosService;
-  const resultados = { findAndCount: jest.fn() };
+  const query = {
+    setFindOptions: jest.fn(),
+    offset: jest.fn(),
+    limit: jest.fn(),
+    getMany: jest.fn(),
+  };
+  const resultados = { createQueryBuilder: jest.fn(), count: jest.fn() };
 
   beforeEach(async () => {
     jest.resetAllMocks();
+    resultados.createQueryBuilder.mockReturnValue(query);
+    query.setFindOptions.mockReturnValue(query);
+    query.offset.mockReturnValue(query);
+    query.limit.mockReturnValue(query);
     const module = await Test.createTestingModule({
       providers: [
         ResultadosService,
@@ -21,7 +31,8 @@ describe('ResultadosService', () => {
   });
 
   it('applies defaults for an empty result set', async () => {
-    resultados.findAndCount.mockResolvedValue([[], 0]);
+    query.getMany.mockResolvedValue([]);
+    resultados.count.mockResolvedValue(0);
 
     await expect(service.findAllPaginated({})).resolves.toEqual({
       data: [],
@@ -30,20 +41,21 @@ describe('ResultadosService', () => {
       limit: 50,
       totalPages: 0,
     });
-    expect(resultados.findAndCount).toHaveBeenCalledWith(
+    expect(query.setFindOptions).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {},
         order: { fechaFinalizacion: 'DESC', id: 'DESC' },
         relations: { intento: true },
-        skip: 0,
-        take: 50,
       }),
     );
+    expect(query.offset).toHaveBeenCalledWith(0);
+    expect(query.limit).toHaveBeenCalledWith(50);
   });
 
   it('queries the requested page and calculates the total page count', async () => {
     const data = [{ id: 7, estudiante: 'Ana' }];
-    resultados.findAndCount.mockResolvedValue([data, 11]);
+    query.getMany.mockResolvedValue(data);
+    resultados.count.mockResolvedValue(11);
 
     await expect(
       service.findAllPaginated({
@@ -59,20 +71,23 @@ describe('ResultadosService', () => {
       limit: 5,
       totalPages: 3,
     });
-    expect(resultados.findAndCount).toHaveBeenCalledWith(
+    expect(query.setFindOptions).toHaveBeenCalledWith(
       expect.objectContaining({
         where: { tipo: 'GHQ28', estudiante: Like('%Ana%') },
         order: { fechaFinalizacion: 'DESC', id: 'DESC' },
         relations: { intento: true },
-        skip: 10,
-        take: 5,
       }),
     );
+    expect(resultados.count).toHaveBeenCalledWith({
+      where: { tipo: 'GHQ28', estudiante: Like('%Ana%') },
+    });
+    expect(query.offset).toHaveBeenCalledWith(10);
+    expect(query.limit).toHaveBeenCalledWith(5);
   });
 
   it('propagates database errors instead of returning an empty page', async () => {
     const error = new Error('Database query failed');
-    resultados.findAndCount.mockRejectedValue(error);
+    query.getMany.mockRejectedValue(error);
 
     await expect(service.findAllPaginated({})).rejects.toBe(error);
   });

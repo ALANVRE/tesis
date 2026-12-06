@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Navigate, Outlet, useNavigate } from 'react-router-dom';
+import { Navigate, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { TestProvider } from '../context/TestContext';
 import api from '../services/api';
 import { clearSession, getToken, getTokenExpiration } from '../services/session';
@@ -9,6 +9,7 @@ type Identity = { nombre: string; email: string; rol: Role };
 
 export const PrivateRoute = ({ role }: { role: Role }) => {
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const token = getToken();
   const expiresAt = token ? getTokenExpiration(token) : null;
   const [verified, setVerified] = useState<{ token: string; identity: Identity }>();
@@ -46,8 +47,10 @@ export const PrivateRoute = ({ role }: { role: Role }) => {
     return <Navigate to={verified.identity.rol === 'admin' ? '/dashboard' : '/test'} replace />;
   }
 
+  const needsTests = role === 'student' ||
+    /^\/(?:cuestionarios|banco-preguntas|asignaciones)(?:\/|$)/i.test(pathname);
   return (
-    <TestProvider key={token} role={role}>
+    <TestProvider key={`${token}:${needsTests}`} role={role} enabled={needsTests}>
       <Outlet context={verified.identity} />
     </TestProvider>
   );

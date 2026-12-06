@@ -150,7 +150,7 @@ describe('AppController (e2e)', () => {
       } finally {
         await runner.release();
       }
-      expect(await migrationSource.runMigrations()).toHaveLength(3);
+      expect(await migrationSource.runMigrations()).toHaveLength(4);
       expect(await migrationSource.runMigrations()).toHaveLength(0);
     } finally {
       await migrationSource.destroy();
@@ -243,6 +243,231 @@ describe('AppController (e2e)', () => {
       .expect(201);
     return (response.body as { token: string }).token;
   }
+
+  it('paginates the administrative directory with literal search and group filters', async () => {
+    const adminToken = await login(admin);
+    const studentToken = await login();
+    const page = '/api/auth/students/page';
+    await request(server).get(page).expect(401);
+    await request(server).get(page).auth(studentToken, bearer).expect(403);
+    await request(server)
+      .get(page)
+      .auth(adminToken, bearer)
+      .query({ limit: 101 })
+      .expect(400);
+    const rows = await source.query<Array<{ id: number }>>(`
+      INSERT INTO users (nombre,email,password,rol,"grupoId")
+      VALUES
+        ('Caso literal %', 'f6-pagina-1@example.test', 'sintético no utilizable', 'student', NULL),
+        ('Caso literal %', 'f6-pagina-2@example.test', 'sintético no utilizable', 'student', NULL),
+        ('Caso literal X', 'f6-pagina-3@example.test', 'sintético no utilizable', 'student', NULL),
+        ('Caso literal %', 'f6-pagina-4@example.test', 'sintético no utilizable', 'student', (SELECT min(id) FROM grupos))
+      RETURNING id
+    `);
+    try {
+      const first = await request(server)
+        .get(page)
+        .auth(adminToken, bearer)
+        .query({ limit: 1, group: 'none', search: 'CASO LITERAL %' })
+        .expect(200);
+      expect(first.body).toEqual({
+        data: [
+          {
+            id: rows[0].id,
+            nombre: 'Caso literal %',
+            email: 'f6-pagina-1@example.test',
+            grupoId: null,
+          },
+        ],
+        page: 1,
+        limit: 1,
+        total: 2,
+        totalPages: 2,
+      });
+      const last = await request(server)
+        .get(page)
+        .auth(adminToken, bearer)
+        .query({ page: 9, limit: 1, group: 'none', search: 'caso literal %' })
+        .expect(200);
+      expect(last.body).toEqual({
+        data: [
+          {
+            id: rows[1].id,
+            nombre: 'Caso literal %',
+            email: 'f6-pagina-2@example.test',
+            grupoId: null,
+          },
+        ],
+        page: 2,
+        limit: 1,
+        total: 2,
+        totalPages: 2,
+      });
+    } finally {
+      await source.query('DELETE FROM users WHERE id = ANY($1::int[])', [
+        rows.map(({ id }) => id),
+      ]);
+    }
+  });
+
+  it('rejects invalid results pagination and invalid date filters', async () => {
+    const token = await login(admin);
+    const list = () =>
+      request(server).get('/api/resultados').auth(token, bearer);
+    await list().query({ page: 0 }).expect(400);
+    await list().query({ limit: 101 }).expect(400);
+    await list().query({ fechaInicio: '2026-02-30' }).expect(400);
+  });
+
+  it('pages group and direct assignments without exposing student attributes', async () => {
+    const token = await login(admin);
+    const studentToken = await login();
+    const [test, otherTest] = await source.query<Array<{ id: number }>>(
+      'SELECT id FROM tests ORDER BY id LIMIT 2',
+    );
+    const [{ id: group, nombre: groupName }] = await source.query<
+      Array<{ id: number; nombre: string }>
+    >('SELECT id, nombre FROM grupos ORDER BY id LIMIT 1');
+    const students = await source.query<Array<{ id: number }>>(`
+      INSERT INTO users (nombre,email,password,rol)
+      VALUES ('Filtro literal %', 'f6-asignado-1@example.test', 'sintético', 'student'),
+             ('Filtro literal X', 'f6-asignado-2@example.test', 'sintético', 'student')
+      RETURNING id
+    `);
+    try {
+      const [first, second, groupRow, other] = await source.query<
+        Array<{ id: number }>
+      >(
+        `INSERT INTO test_assignments ("testId","estudianteId","grupoId")
+        VALUES ($1,$2,NULL), ($1,$3,NULL), ($1,NULL,$4), ($5,$2,NULL) RETURNING id`,
+        [test.id, students[0].id, students[1].id, group, otherTest.id],
+      );
+      const path = `/api/grupos/assignments/${test.id}`;
+      const list = () => request(server).get(path).auth(token, bearer);
+      await request(server).get(path).expect(401);
+      await request(server).get(path).auth(studentToken, bearer).expect(403);
+      await list().query({ limit: 101 }).expect(400);
+      await list().query({ after: -1 }).expect(400);
+      await list().query({ kind: 'otro' }).expect(400);
+      await list()
+        .query({ search: 'x'.repeat(151) })
+        .expect(400);
+      const start = await list()
+        .query({ kind: 'estudiante', limit: 1 })
+        .expect(200);
+      expect(start.body).toEqual({
+        data: [
+          {
+            id: students[0].id,
+            nombre: 'Filtro literal %',
+            assignmentId: first.id,
+          },
+        ],
+        total: 2,
+        next: first.id,
+        limit: 1,
+      });
+      const next = await list()
+        .query({ kind: 'estudiante', limit: 1, after: first.id })
+        .expect(200);
+      expect(next.body).toEqual({
+        data: [
+          {
+            id: students[1].id,
+            nombre: 'Filtro literal X',
+            assignmentId: second.id,
+          },
+        ],
+        total: 2,
+        next: null,
+        limit: 1,
+      });
+      const empty = await list().query({ after: second.id }).expect(200);
+      expect(empty.body).toEqual({ data: [], total: 2, next: null, limit: 20 });
+      const filtered = await list()
+        .query({ search: 'FILTRO LITERAL %' })
+        .expect(200);
+      expect(filtered.body).toEqual({
+        ...start.body,
+        limit: 20,
+        total: 1,
+        next: null,
+      });
+      const forStudent = await list()
+        .query({ recipientId: students[1].id })
+        .expect(200);
+      expect(forStudent.body).toEqual({ ...next.body, limit: 20, total: 1 });
+      const forGroup = await list()
+        .query({ kind: 'grupo', recipientId: group })
+        .expect(200);
+      expect(forGroup.body).toEqual({
+        data: [{ id: group, nombre: groupName, assignmentId: groupRow.id }],
+        total: 1,
+        next: null,
+        limit: 20,
+      });
+      const different = await request(server)
+        .get(`/api/grupos/assignments/${otherTest.id}`)
+        .auth(token, bearer)
+        .expect(200);
+      expect(different.body).toEqual({
+        data: [
+          {
+            id: students[0].id,
+            nombre: 'Filtro literal %',
+            assignmentId: other.id,
+          },
+        ],
+        total: 1,
+        next: null,
+        limit: 20,
+      });
+    } finally {
+      await source.query(
+        'DELETE FROM test_assignments WHERE "estudianteId" = ANY($1::int[]) OR ("testId" = $2 AND "grupoId" = $3)',
+        [students.map(({ id }) => id), test.id, group],
+      );
+      await source.query('DELETE FROM users WHERE id = ANY($1::int[])', [
+        students.map(({ id }) => id),
+      ]);
+    }
+  });
+
+  it('breaks ties in unfiltered results by id without returning raw responses', async () => {
+    const token = await login(admin);
+    const rows = await source.query<Array<{ id: number }>>(`
+      INSERT INTO resultados (estudiante,"testId","testNombre",respuestas,tipo,"fechaFinalizacion")
+      VALUES ('Cronología sintética', 9001, 'Fixture', '{}', 'GHQ28', '2099-01-01'),
+             ('Cronología sintética', 9002, 'Fixture', '{}', 'CHASIDE', '2099-01-01') RETURNING id
+    `);
+    try {
+      const list = (page: number) =>
+        request(server)
+          .get('/api/resultados')
+          .auth(token, bearer)
+          .query({ page, limit: 1 })
+          .expect(200);
+      const [first, second] = await Promise.all([list(1), list(2)]);
+      const pageOne = first.body as {
+        data: Array<Record<string, unknown>>;
+        total: number;
+      };
+      const pageTwo = second.body as typeof pageOne;
+      expect(pageOne.data).toHaveLength(1);
+      expect(pageOne.data[0]).toMatchObject({
+        id: rows[1].id,
+        versionPublicada: null,
+      });
+      expect(pageOne.data[0]).not.toHaveProperty('respuestas');
+      expect(pageTwo.data[0]).toMatchObject({ id: rows[0].id });
+      const out = await list(pageOne.total + 1);
+      expect(out.body).toMatchObject({ data: [], total: pageOne.total });
+    } finally {
+      await source.query('DELETE FROM resultados WHERE id = ANY($1::int[])', [
+        rows.map(({ id }) => id),
+      ]);
+    }
+  });
 
   it('rejects incorrect credentials', async () => {
     await request(server)
@@ -1166,12 +1391,9 @@ describe('AppController (e2e)', () => {
     const listed = await api
       .get(path + `/${test.id}`)
       .auth(adminToken, bearer)
+      .query({ kind: 'grupo', recipientId: groupId })
       .expect(200);
-    expect(
-      (listed.body as { grupos: Array<{ id: number }> }).grupos.filter(
-        (g) => g.id === groupId,
-      ),
-    ).toHaveLength(1);
+    expect(listed.body).toMatchObject({ data: [{ id: groupId }], total: 1 });
     const statusPath = `/api/gestion/estudiantes/${user.id}/evaluaciones`;
     await api.get(statusPath).auth(token, bearer).expect(403);
     const status = await api

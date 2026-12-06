@@ -8,6 +8,7 @@ import { Test } from '../tests/entities/test.entity';
 import { CreateGrupoDto } from './dto/create-grupo.dto';
 import { UpdateGrupoDto } from './dto/update-grupo.dto';
 import { AssignTestDto } from './dto/assign-test.dto';
+import type { AssignmentPageDto } from './dto/assignment-page.dto';
 
 @Injectable()
 export class GruposService implements OnModuleInit {
@@ -92,7 +93,8 @@ export class GruposService implements OnModuleInit {
     await this.findOne(grupoId);
     const students = await this.usersRepository.find({
       where: { grupoId, rol: 'student' },
-      order: { nombre: 'ASC' },
+      select: { id: true, nombre: true, email: true },
+      order: { nombre: 'ASC', id: 'ASC' },
     });
     return students.map(s => ({ id: s.id, nombre: s.nombre, email: s.email }));
   }
@@ -161,21 +163,40 @@ export class GruposService implements OnModuleInit {
     });
   }
 
-  async getTestAssignments(testId: number) {
-    const assignments = await this.assignmentsRepository.find({
-      where: { testId },
-      relations: ['grupo', 'estudiante'],
-    });
-
-    const grupos = assignments
-      .filter(a => a.grupo)
-      .map(a => ({ id: a.grupo!.id, nombre: a.grupo!.nombre, assignmentId: a.id }));
-
-    const estudiantes = assignments
-      .filter(a => a.estudiante)
-      .map(a => ({ id: a.estudiante!.id, nombre: a.estudiante!.nombre, email: a.estudiante!.email, assignmentId: a.id }));
-
-    return { grupos, estudiantes };
+  async getTestAssignments(
+    testId: number,
+    { kind, limit, after, recipientId, search }: AssignmentPageDto,
+  ) {
+    if (testId < 1 || testId > 2_147_483_647) {
+      throw new BadRequestException('Identificador de cuestionario inválido.');
+    }
+    const [table, column] =
+      kind === 'grupo' ? ['grupos', '"grupoId"'] : ['users', '"estudianteId"'];
+    type Recipient = { id: number; nombre: string; assignmentId: number };
+    const [{ data, total }] = await this.assignmentsRepository.query<
+      Array<{ data: Recipient[]; total: number }>
+    >(
+      `WITH matching AS NOT MATERIALIZED (
+        SELECT r.id, r.nombre, a.id AS "assignmentId"
+        FROM test_assignments a JOIN ${table} r ON r.id = a.${column}
+        WHERE a."testId" = $1
+          AND ($2::integer IS NULL OR a.${column} = $2)
+          AND ($3::text IS NULL OR strpos(lower(r.nombre), lower($3)) > 0)
+      ), page AS (
+        SELECT * FROM matching WHERE "assignmentId" > $4
+        ORDER BY "assignmentId" LIMIT $5
+      )
+      SELECT (SELECT count(*)::int FROM matching) AS total,
+        coalesce((SELECT json_agg(page ORDER BY "assignmentId") FROM page), '[]') AS data`,
+      [testId, recipientId ?? null, search || null, after, limit + 1],
+    );
+    const visible = data.slice(0, limit);
+    return {
+      data: visible,
+      total,
+      limit,
+      next: data.length > limit ? visible[limit - 1].assignmentId : null,
+    };
   }
 
   async removeAssignment(assignmentId: number) {

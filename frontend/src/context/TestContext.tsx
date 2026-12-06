@@ -15,13 +15,18 @@ interface TestContextType {
 
 const TestContext = createContext<TestContextType | undefined>(undefined);
 
-export const TestProvider = ({ children, role }: { children: ReactNode; role: 'admin' | 'student' }) => {
+export const TestProvider = ({ children, role, enabled }: {
+  children: ReactNode;
+  role: 'admin' | 'student';
+  enabled: boolean;
+}) => {
   const [tests, setTests] = useState<Test[]>([]);
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(enabled);
   const [loadError, setLoadError] = useState(false);
 
   useEffect(() => {
+    if (!enabled) return;
     const controller = new AbortController();
     const endpoint = role === 'admin' ? '/tests' : '/tests/available';
     void api.get<Test[]>(endpoint, { signal: controller.signal })
@@ -33,7 +38,7 @@ export const TestProvider = ({ children, role }: { children: ReactNode; role: 'a
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [role]);
+  }, [role, enabled]);
 
   const getTestById = (id: number) => tests.find(t => t.id === id);
 

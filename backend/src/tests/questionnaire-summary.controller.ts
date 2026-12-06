@@ -59,16 +59,18 @@ export class QuestionnaireSummaryController {
     >(`
       SELECT (SELECT count(*)::int FROM users WHERE rol='student') AS estudiantes,
         (SELECT count(*)::int FROM grupos) AS grupos,
-        (SELECT count(*)::int FROM tests) AS cuestionarios,
+        test_counts.total AS cuestionarios,
         (SELECT count(*)::int FROM test_assignments) AS asignaciones,
         (SELECT count(*)::int FROM resultados WHERE "attemptId" IS NOT NULL) AS completadas,
         (SELECT count(*)::int FROM resultados) AS resultados,
-        (SELECT count(*)::int FROM tests WHERE activo) AS activos,
+        test_counts.activos,
         coalesce((SELECT json_agg(q ORDER BY q.dia)
           FROM (SELECT "fechaFinalizacion"::date AS dia, count(*)::int AS total
           FROM resultados WHERE "fechaFinalizacion" >=
             timezone('UTC', now())::date - interval '6 days'
           GROUP BY 1) q), '[]'::json) AS actividad
+      FROM (SELECT count(*)::int AS total, (count(*) FILTER (WHERE activo))::int AS activos
+        FROM tests) test_counts
     `);
     return counts;
   }

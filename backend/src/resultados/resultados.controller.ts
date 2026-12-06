@@ -14,6 +14,7 @@ import { CurrentUser } from '../auth/decorators/current-user.decorator';
 import { User } from '../auth/entities/user.entity';
 import { EvaluationAttemptsService } from './evaluation-attempts.service';
 import { StartAttemptDto } from './dto/start-attempt.dto';
+import { ResultadosQueryDto } from './dto/resultados-query.dto';
 
 @Controller('resultados')
 export class ResultadosController {
@@ -45,21 +46,7 @@ export class ResultadosController {
 
   @Roles(['admin'])
   @Get()
-  findAll(
-    @Query('page') page?: string,
-    @Query('limit') limit?: string,
-    @Query('tipo') tipo?: string,
-    @Query('search') search?: string,
-    @Query('fechaInicio') fechaInicio?: string,
-    @Query('fechaFin') fechaFin?: string,
-  ) {
-    return this.resultadosService.findAllPaginated({
-      page: page ? parseInt(page, 10) : undefined,
-      limit: limit ? parseInt(limit, 10) : undefined,
-      tipo,
-      search,
-      fechaInicio,
-      fechaFin,
-    });
+  findAll(@Query() query: ResultadosQueryDto) {
+    return this.resultadosService.findAllPaginated(query);
   }
 }

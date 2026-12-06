@@ -12,6 +12,7 @@ import { JwtService } from '@nestjs/jwt';
 import * as bcrypt from 'bcrypt';
 import { User } from './entities/user.entity';
 import { LoginDto } from './dto/login.dto';
+import { StudentPageDto } from './dto/student-page.dto';
 
 @Injectable()
 export class AuthService implements OnModuleInit {
@@ -87,17 +88,39 @@ export class AuthService implements OnModuleInit {
     };
   }
 
-  async findAllStudents() {
-    const students = await this.usersRepository.find({
-      where: { rol: 'student' },
-      order: { nombre: 'ASC' },
-    });
-    return students.map((s) => ({
-      id: s.id,
-      nombre: s.nombre,
-      email: s.email,
-      grupoId: s.grupoId,
-    }));
+  async findStudentsPage({ page, limit, search, group }: StudentPageDto) {
+    const query = this.usersRepository
+      .createQueryBuilder('student')
+      .select([
+        'student.id',
+        'student.nombre',
+        'student.email',
+        'student.grupoId',
+      ])
+      .where('student.rol = :role', { role: 'student' });
+    if (search) {
+      query.andWhere(
+        "strpos(lower(student.nombre || ' ' || student.email), lower(:search)) > 0",
+        { search },
+      );
+    }
+    if (group === 'none') {
+      query.andWhere('student.grupoId IS NULL');
+    } else if (group) {
+      query.andWhere('student.grupoId = CAST(:group AS bigint)', { group });
+    }
+    const total = await query.getCount();
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const current = Math.min(page, totalPages);
+    const data = total
+      ? await query
+          .orderBy('student.nombre', 'ASC')
+          .addOrderBy('student.id', 'ASC')
+          .offset((current - 1) * limit)
+          .limit(limit)
+          .getMany()
+      : [];
+    return { data, total, page: current, limit, totalPages };
   }
 
   async assignStudentToGroup(studentId: number, grupoId: number | null) {

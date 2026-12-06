@@ -7,15 +7,9 @@ import {
   MoreThanOrEqual,
   LessThanOrEqual,
 } from 'typeorm';
+import type { FindOptionsWhere } from 'typeorm';
 import { Resultado } from './entities/resultado.entity';
-interface PaginatedQuery {
-  page?: number;
-  limit?: number;
-  tipo?: string;
-  search?: string;
-  fechaInicio?: string;
-  fechaFin?: string;
-}
+import type { ResultadosQueryDto } from './dto/resultados-query.dto';
 
 @Injectable()
 export class ResultadosService {
@@ -24,12 +18,12 @@ export class ResultadosService {
     private resultadosRepository: Repository<Resultado>,
   ) {}
 
-  async findAllPaginated(query: PaginatedQuery) {
+  async findAllPaginated(query: ResultadosQueryDto) {
     const page = query.page ?? 1;
     const limit = query.limit ?? 50;
     const skip = (page - 1) * limit;
 
-    const where: Record<string, unknown> = {};
+    const where: FindOptionsWhere<Resultado> = {};
 
     if (query.tipo) {
       where.tipo = query.tipo;
@@ -52,24 +46,27 @@ export class ResultadosService {
       );
     }
 
-    const [data, total] = await this.resultadosRepository.findAndCount({
-      where,
-      order: { fechaFinalizacion: 'DESC', id: 'DESC' },
-      relations: { intento: true },
-      select: {
-        id: true,
-        estudiante: true,
-        testId: true,
-        attemptId: true,
-        testNombre: true,
-        perfilVocacional: true,
-        tipo: true,
-        fechaFinalizacion: true,
-        intento: { id: true, versionPublicada: true },
-      },
-      skip,
-      take: limit,
-    });
+    const pageQuery = this.resultadosRepository
+      .createQueryBuilder('resultado')
+      .setFindOptions({
+        where,
+        order: { fechaFinalizacion: 'DESC', id: 'DESC' },
+        relations: { intento: true },
+        select: {
+          id: true,
+          estudiante: true,
+          testId: true,
+          attemptId: true,
+          testNombre: true,
+          perfilVocacional: true,
+          tipo: true,
+          fechaFinalizacion: true,
+          intento: { id: true, versionPublicada: true },
+        },
+      });
+    // A result joins at most one attempt, so the SQL limit is safe without a distinct-ID pass.
+    const data = await pageQuery.offset(skip).limit(limit).getMany();
+    const total = await this.resultadosRepository.count({ where });
 
     return {
       data: data.map(({ intento, ...result }) => ({

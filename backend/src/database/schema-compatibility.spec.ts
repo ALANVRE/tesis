@@ -47,7 +47,7 @@ describe('schema compatibility diagnostics', () => {
       checkDatabaseSchema(
         db({ ...tables, ...editions }, [initial, final, publication]),
       ),
-    ).resolves.toBe('listo');
+    ).resolves.toBe('fase5');
     await expect(
       checkDatabaseSchema(db(tables, [final, initial])),
     ).rejects.toThrow('desordenadas');

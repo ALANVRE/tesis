@@ -8,7 +8,7 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository, In, QueryFailedError } from 'typeorm';
+import { Repository, QueryFailedError } from 'typeorm';
 import type { EntityManager } from 'typeorm';
 import chasideQuestions from '../resultados/data/chaside_questions.json';
 import ghqQuestions from '../resultados/data/ghq28_questions.json';
@@ -28,8 +28,6 @@ export class TestsService implements OnModuleInit {
   constructor(
     @InjectRepository(Test)
     private testsRepository: Repository<Test>,
-    @InjectRepository(TestAssignment)
-    private assignmentsRepository: Repository<TestAssignment>,
     @InjectRepository(Pregunta)
     private preguntasRepository: Repository<Pregunta>,
   ) {}
@@ -131,19 +129,14 @@ export class TestsService implements OnModuleInit {
     ];
   }
 
-  async findAvailable(student: Pick<User, 'id' | 'grupoId'>) {
-    const order = { id: 'ASC' } as const;
-    const assignments = await this.assignmentsRepository.find({
-      where: this.assignmentRecipients(student),
-    });
-    const testIds = [
-      ...new Set(assignments.map((assignment) => assignment.testId)),
-    ];
-    if (testIds.length === 0) return [];
-    return this.testsRepository.find({
-      where: { id: In(testIds), activo: true },
-      order,
-    });
+  findAvailable(student: Pick<User, 'id' | 'grupoId'>) {
+    return this.testsRepository.query<Test[]>(
+      `SELECT t.* FROM tests t WHERE t.activo AND EXISTS (
+        SELECT 1 FROM test_assignments a WHERE a."testId" = t.id
+          AND (a."estudianteId" = $1 OR a."grupoId" = $2)
+      ) ORDER BY t.id`,
+      [student.id, student.grupoId || null],
+    );
   }
 
   async assertStudentAccess(

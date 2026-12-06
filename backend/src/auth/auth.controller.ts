@@ -4,6 +4,7 @@ import {
   Post,
   Patch,
   Param,
+  Query,
   Body,
   ParseIntPipe,
   ServiceUnavailableException,
@@ -11,6 +12,7 @@ import {
 import { AuthService } from './auth.service';
 import { LoginDto } from './dto/login.dto';
 import { AssignGroupDto } from './dto/assign-group.dto';
+import { StudentPageDto } from './dto/student-page.dto';
 import { Public } from './decorators/public.decorator';
 import { Roles } from './decorators/roles.decorator';
 import { CurrentUser } from './decorators/current-user.decorator';
@@ -39,9 +41,9 @@ export class AuthController {
   }
 
   @Roles(['admin'])
-  @Get('students')
-  findAllStudents() {
-    return this.authService.findAllStudents();
+  @Get('students/page')
+  findStudentsPage(@Query() query: StudentPageDto) {
+    return this.authService.findStudentsPage(query);
   }
 
   @Roles(['admin'])

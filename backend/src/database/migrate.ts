@@ -27,6 +27,7 @@ async function migrate() {
         vacio: 'Base vacía compatible. Hay migraciones pendientes.',
         heredado: 'Esquema heredado compatible. Hay migraciones pendientes.',
         fase4: 'Esquema de la Fase 4 compatible. Hay migraciones pendientes.',
+        fase5: 'Esquema de la Fase 5 compatible. Hay migraciones pendientes.',
         listo: 'Esquema compatible. Sin migraciones pendientes.',
       };
       console.log(messages[state]);

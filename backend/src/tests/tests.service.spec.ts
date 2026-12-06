@@ -1,16 +1,13 @@
-import { In } from 'typeorm';
 import { NotFoundException } from '@nestjs/common';
 import { Test as NestTest } from '@nestjs/testing';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { TestAssignment } from '../grupos/entities/test-assignment.entity';
 import { Pregunta } from '../preguntas/entities/pregunta.entity';
 import { Test } from './entities/test.entity';
 import { TestsService } from './tests.service';
 
 describe('TestsService', () => {
   let service: TestsService;
-  const tests = { find: jest.fn(), findOne: jest.fn(), save: jest.fn() };
-  const assignments = { find: jest.fn() };
+  const tests = { query: jest.fn(), findOne: jest.fn(), save: jest.fn() };
 
   beforeEach(async () => {
     jest.resetAllMocks();
@@ -18,7 +15,6 @@ describe('TestsService', () => {
       providers: [
         TestsService,
         { provide: getRepositoryToken(Test), useValue: tests },
-        { provide: getRepositoryToken(TestAssignment), useValue: assignments },
         { provide: getRepositoryToken(Pregunta), useValue: {} },
       ],
     }).compile();
@@ -28,23 +24,18 @@ describe('TestsService', () => {
 
   it('lists only active tests assigned to the student or their group', async () => {
     const activeTests = [{ id: 2, activo: true }];
-    tests.find.mockResolvedValue(activeTests);
-
-    assignments.find.mockResolvedValue([{ testId: 2 }, { testId: 2 }]);
+    tests.query.mockResolvedValue(activeTests);
     await expect(service.findAvailable({ id: 7, grupoId: 5 })).resolves.toEqual(
       activeTests,
     );
-    expect(tests.find).toHaveBeenCalledWith({
-      where: { id: In([2]), activo: true },
-      order: { id: 'ASC' },
-    });
-    expect(assignments.find).toHaveBeenCalledWith({
-      where: [{ estudianteId: 7 }, { grupoId: 5 }],
-    });
+    expect(tests.query).toHaveBeenCalledWith(
+      expect.stringContaining('WHERE t.activo AND EXISTS'),
+      [7, 5],
+    );
   });
 
   it('denies an unassigned questionnaire even with no assignments configured', async () => {
-    assignments.find.mockResolvedValue([]);
+    tests.query.mockResolvedValue([]);
     const student = { id: 7, grupoId: null };
 
     await expect(service.findAvailable(student)).resolves.toEqual([]);
@@ -53,7 +44,7 @@ describe('TestsService', () => {
         status: 403,
       },
     );
-    expect(tests.find).not.toHaveBeenCalled();
+    expect(tests.query).toHaveBeenLastCalledWith(expect.any(String), [7, null]);
   });
 
   it('toggles and persists the active status of an existing test', async () => {
