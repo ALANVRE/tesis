@@ -1,5 +1,7 @@
 # Integridad y trazabilidad de resultados
 
+> **Nota de vigencia.** El diagnóstico y las instrucciones de migración de esta bitácora describen la incorporación inicial de intentos. El esquema actual tiene cuatro migraciones. Consultar el [modelo vigente](../docs/BASE_DE_DATOS.md) y el [contrato HTTP](../docs/API.md).
+
 ## Diagnóstico
 
 El esquema de partida guardaba el nombre del estudiante, el ID y el nombre del cuestionario, las respuestas, la puntuación, el instrumento y la fecha. El nombre puede repetirse o cambiar y no identifica al propietario. La comprobación SHA-256 de la Fase 2 verificaba el contenido vigente antes de puntuar, pero no conservaba el catálogo presentado. Una pérdida de conexión después de guardar podía producir otra fila al reintentar. El esquema anterior se administraba con sincronización automática de TypeORM y carecía de migraciones versionadas.

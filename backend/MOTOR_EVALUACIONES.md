@@ -1,5 +1,7 @@
 # Motor de evaluaciones CHASIDE y GHQ-28
 
+> **Nota de vigencia.** Esta bitácora conserva la auditoría anterior. La interfaz actual de resultados usa escala CHASIDE dinámica y muestra los rangos GHQ-28 sin la etiqueta histórica. El flujo de publicación está implementado. Consultar las [reglas vigentes](../docs/REGLAS_DE_NEGOCIO.md).
+
 El motor guarda una evaluación finalizada solo cuando el estudiante autenticado tiene acceso al cuestionario activo, el catálogo coincide con el mostrado y las respuestas satisfacen todas las validaciones. Las puntuaciones describen las reglas del software. La revisión del código y los datos de desarrollo no acredita validez científica ni clínica.
 
 ## Arquitectura y datos

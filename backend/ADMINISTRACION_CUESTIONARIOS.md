@@ -1,5 +1,7 @@
 # Administración de cuestionarios
 
+> **Nota de vigencia.** El esquema del editor ya está activo en el entorno privado. El resumen de estudiante es una lectura administrativa por el ID de la ruta. Consultar la [API vigente](../docs/API.md).
+
 ## Permisos y API
 
 Las rutas se montan bajo `/api`. El guard global JWT autentica la sesión y el guard de roles exige `admin` en todas las rutas administrativas de esta fase. La identidad del responsable se toma del usuario autenticado. Las credenciales y tokens quedan fuera de las respuestas administrativas.

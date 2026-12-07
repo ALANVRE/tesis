@@ -1,5 +1,7 @@
 # PostgreSQL, compatibilidad y migraciones
 
+> **Nota de vigencia.** El diagnóstico de seis tablas, dos migraciones y los índices candidatos corresponden a la fase histórica. El [modelo vigente](../docs/BASE_DE_DATOS.md) documenta once tablas y cuatro migraciones. La eliminación de grupos es transaccional y la migración de rendimiento tiene reversión propia para sus índices.
+
 ## Diagnóstico de solo lectura
 
 Se inspeccionó PostgreSQL **17.12** del entorno persistente mediante una conexión de solo lectura. El esquema activo es `public`. Se observaron seis tablas, seis claves primarias enteras con secuencias propias, la restricción única de correo y tres claves foráneas en asignaciones. La base carecía de historial `migrations`, tablas de intentos y catálogos, y columna `resultados.attemptId`. El prechequeo la clasificó como **heredada compatible, con migraciones pendientes**. No se ejecutaron DDL, modificaciones de datos, restauraciones, pruebas de carga ni migraciones en esa base.

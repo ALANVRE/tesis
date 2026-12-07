@@ -1,5 +1,7 @@
 # Autenticación y permisos
 
+> **Nota de vigencia.** La matriz refleja sus fases de elaboración. La [API vigente](../docs/API.md) incluye las rutas de ediciones y gestión. Para arranque y variables actuales, consultar el [manual técnico](../docs/MANUAL_TECNICO.md).
+
 Las rutas de esta tabla tienen el prefijo `/api`. Las rutas protegidas devuelven 401 sin un JWT válido y 403 si el usuario autenticado carece del permiso. Para estudiantes, «asignado» significa que el cuestionario está activo y tiene una asignación directa o al grupo registrado en el servidor. Si no hay asignaciones, la lista del estudiante está vacía.
 
 | Endpoint | Anónimo | Admin | Estudiante |
@@ -37,13 +39,13 @@ No hay un endpoint de cambio de roles. La autorización usa el rol actual de la 
 
 El backend requiere un esquema migrado y se detiene antes de aceptar conexiones si detecta migraciones pendientes o incompatibilidad. Para bases nuevas o para una actualización autorizada, sigue el [prechequeo y procedimiento de migración y respaldo](BASE_DATOS_MIGRACIONES.md).
 
-Carga `/workspace/.tesis-dev/postgres.sh` desde Bash. El asistente de instalación
+Carga el archivo privado de variables provisto por el operador desde Bash. El asistente de instalación
 genera la contraseña de PostgreSQL y el secreto JWT local fuera del repositorio,
 en archivos privados. Conserva el estado junto con su volumen. Para iniciar con
 una base vacía, usa una instancia desechable independiente.
 
 Si la base todavía carece de administrador, ejecuta el siguiente bloque desde
-`/workspace/tesis/backend` en una terminal interactiva. Usa un correo de desarrollo
+`backend/` en una terminal interactiva, partiendo de la raíz del checkout. Usa un correo de desarrollo
 y una contraseña aleatoria de tu gestor de contraseñas, exclusiva de esta base.
 El valor se lee sin eco y las variables de aprovisionamiento desaparecen al
 terminar el subshell. Una base con administrador conserva sus cuentas y sus
@@ -51,8 +53,8 @@ contraseñas.
 
 ```bash
 (
-  cd /workspace/tesis/backend
-  source /workspace/.tesis-dev/postgres.sh
+  cd backend
+  source "${ARCHIVO_PRIVADO_DE_ENTORNO:?Indica la ruta al archivo autorizado}"
   npm run build
   read -r -p 'Correo del administrador de desarrollo: ' INITIAL_ADMIN_EMAIL
   read -r -s -p 'Contraseña de desarrollo: ' INITIAL_ADMIN_PASSWORD
@@ -78,8 +80,8 @@ NODE
 ```
 
 Para arrancar el backend normalmente y evitar aprovisionamientos desde un
-`.env` local, ejecuta `source /workspace/.tesis-dev/postgres.sh && INITIAL_ADMIN_EMAIL= INITIAL_ADMIN_PASSWORD= npm run start:dev` desde el mismo directorio.
-Desde `/workspace/tesis/frontend` ejecuta `VITE_API_URL=http://localhost:3000/api npm run dev -- --host 127.0.0.1 --port 5173 --strictPort`.
+`.env` local, ejecuta `source "$ARCHIVO_PRIVADO_DE_ENTORNO" && INITIAL_ADMIN_EMAIL= INITIAL_ADMIN_PASSWORD= npm run start:dev` desde el mismo directorio.
+Desde `frontend/` ejecuta `VITE_API_URL=http://localhost:3000/api npm run dev -- --host 127.0.0.1 --port 5173 --strictPort`.
 
 Comprueba que `GET /api/tests` devuelve 401 sin sesión. Inicia sesión con la
 cuenta autorizada en el frontend. El panel debe cargar los cuestionarios con

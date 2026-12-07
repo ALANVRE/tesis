@@ -1,5 +1,7 @@
 # Interfaz de Evaluaciones ULEAM
 
+> **Nota de vigencia.** El requisito de publicación descrito en esta bitácora ya se aplicó al entorno privado. Consultar el [estado vigente y los requisitos de arranque](../docs/MANUAL_TECNICO.md).
+
 ## Diagnóstico y orden de trabajo
 
 La interfaz anterior combinaba el resumen y las acciones de cuestionarios en un mismo panel. La navegación solo ofrecía cuestionarios y resultados. El editor de preguntas escribía directamente en el catálogo vigente. Grupos y asignaciones ya tenían API, pero carecían de un flujo administrativo integrado. El estudiante ya contaba con progreso, navegación por teclado, revisión y reintentos. Esas funciones se conservaron. La exportación anterior componía la impresión mediante cadenas HTML y la tabla de resultados mezclaba agregados de la página visible con el total del servidor.
@@ -36,3 +38,7 @@ El panel lista la asignación vigente, duración de referencia e instrucciones. 
 La interfaz usa etiquetas de formulario, estados anunciados, saltos al contenido, foco visible, navegación por teclado, diálogo nativo y preferencia de movimiento reducido. Las tablas anchas desplazan su contenedor. El objetivo es WCAG 2.2 AA. Hace falta una auditoría integral con lectores de pantalla y pruebas de contraste de la plataforma completa.
 
 El alta general de cuentas, la exposición de resultados personales, la reanudación de intentos, la edición de la duración y las aprobaciones psicométricas requieren reglas institucionales. La exportación de Excel se limita a la página visible. El PDF usa impresión del detalle.
+
+## Manuales ilustrados
+
+[Manual del administrador](../docs/MANUAL_ADMINISTRADOR.md) · [Manual del estudiante](../docs/MANUAL_ESTUDIANTE.md)
