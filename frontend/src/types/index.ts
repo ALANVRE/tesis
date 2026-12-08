@@ -7,6 +7,9 @@ export interface Test {
   preguntas: number;
   tipo: string;
   completado?: boolean;
+  instrucciones?: string | null;
+  versionPublicada?: number | null;
+  versionFecha?: string | null;
 }
 
 export type NuevoTest = Omit<Test, 'id' | 'completado'>;
@@ -41,6 +44,7 @@ export interface ResultadoData {
   fechaFinalizacion: string;
   tipo?: string;
   perfilVocacional?: Perfil[] | GHQ28Result;
+  versionPublicada?: number | null;
 }
 
 export interface Pregunta {
@@ -58,7 +62,7 @@ export interface PreguntaAdmin extends Pregunta {
 
 export interface LoginResponse {
   token: string;
-  usuario?: {
+  usuario: {
     id: number;
     nombre: string;
     email: string;

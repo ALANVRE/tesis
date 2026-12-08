@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import {
   Repository,
@@ -7,71 +7,23 @@ import {
   MoreThanOrEqual,
   LessThanOrEqual,
 } from 'typeorm';
+import type { FindOptionsWhere } from 'typeorm';
 import { Resultado } from './entities/resultado.entity';
-import { CreateResultadoDto } from './dto/create-resultado.dto';
-import { Pregunta } from '../preguntas/entities/pregunta.entity';
-
-interface PaginatedQuery {
-  page?: number;
-  limit?: number;
-  tipo?: string;
-  search?: string;
-  fechaInicio?: string;
-  fechaFin?: string;
-}
+import type { ResultadosQueryDto } from './dto/resultados-query.dto';
 
 @Injectable()
 export class ResultadosService {
-  private readonly logger = new Logger(ResultadosService.name);
-
   constructor(
     @InjectRepository(Resultado)
     private resultadosRepository: Repository<Resultado>,
-    @InjectRepository(Pregunta)
-    private preguntasRepository: Repository<Pregunta>,
   ) {}
 
-  private readonly AREAS_CHASIDE: Record<string, string> = {
-    C: 'Administrativas y Contables',
-    H: 'Humanísticas y Sociales',
-    A: 'Artísticas',
-    S: 'Medicina y Ciencias de la Salud',
-    I: 'Ingenierías y Computación',
-    D: 'Defensa y Seguridad',
-    E: 'Ciencias Exactas y Agrarias',
-  };
-
-  async create(createResultadoDto: CreateResultadoDto) {
-    const preguntas = await this.preguntasRepository.find({
-      where: { testId: createResultadoDto.testId },
-    });
-
-    let perfilCalculado: unknown = null;
-
-    if (createResultadoDto.tipo === 'GHQ28') {
-      perfilCalculado = this.calcularGHQ28(createResultadoDto.respuestas, preguntas);
-    } else {
-      perfilCalculado = this.calcularCHASIDE(createResultadoDto.respuestas, preguntas);
-    }
-
-    const nuevoResultado = this.resultadosRepository.create({
-      estudiante: createResultadoDto.estudiante ?? 'Estudiante',
-      testId: createResultadoDto.testId,
-      testNombre: createResultadoDto.testNombre,
-      respuestas: createResultadoDto.respuestas,
-      perfilVocacional: perfilCalculado,
-      tipo: createResultadoDto.tipo ?? 'CHASIDE',
-    });
-
-    return this.resultadosRepository.save(nuevoResultado);
-  }
-
-  async findAllPaginated(query: PaginatedQuery) {
+  async findAllPaginated(query: ResultadosQueryDto) {
     const page = query.page ?? 1;
     const limit = query.limit ?? 50;
     const skip = (page - 1) * limit;
 
-    const where: Record<string, unknown> = {};
+    const where: FindOptionsWhere<Resultado> = {};
 
     if (query.tipo) {
       where.tipo = query.tipo;
@@ -94,91 +46,37 @@ export class ResultadosService {
       );
     }
 
-    const [data, total] = await this.resultadosRepository.findAndCount({
-      where,
-      order: { fechaFinalizacion: 'DESC' },
-      skip,
-      take: limit,
-    });
+    const pageQuery = this.resultadosRepository
+      .createQueryBuilder('resultado')
+      .setFindOptions({
+        where,
+        order: { fechaFinalizacion: 'DESC', id: 'DESC' },
+        relations: { intento: true },
+        select: {
+          id: true,
+          estudiante: true,
+          testId: true,
+          attemptId: true,
+          testNombre: true,
+          perfilVocacional: true,
+          tipo: true,
+          fechaFinalizacion: true,
+          intento: { id: true, versionPublicada: true },
+        },
+      });
+    // A result joins at most one attempt, so the SQL limit is safe without a distinct-ID pass.
+    const data = await pageQuery.offset(skip).limit(limit).getMany();
+    const total = await this.resultadosRepository.count({ where });
 
     return {
-      data,
+      data: data.map(({ intento, ...result }) => ({
+        ...result,
+        versionPublicada: intento?.versionPublicada ?? null,
+      })),
       total,
       page,
       limit,
       totalPages: Math.ceil(total / limit),
-    };
-  }
-
-  private calcularCHASIDE(respuestas: Record<string, string>, preguntas: Pregunta[]) {
-    const puntuaciones: Record<
-      string,
-      { intereses: number; aptitudes: number }
-    > = {
-      C: { intereses: 0, aptitudes: 0 },
-      H: { intereses: 0, aptitudes: 0 },
-      A: { intereses: 0, aptitudes: 0 },
-      S: { intereses: 0, aptitudes: 0 },
-      I: { intereses: 0, aptitudes: 0 },
-      D: { intereses: 0, aptitudes: 0 },
-      E: { intereses: 0, aptitudes: 0 },
-    };
-
-    for (const [idPregunta, respuesta] of Object.entries(respuestas)) {
-      if (respuesta === 'Sí') {
-        const pregunta = preguntas.find((p) => p.id === Number(idPregunta));
-        if (pregunta) {
-          if (pregunta.tipo === 'Interes') {
-            puntuaciones[pregunta.area].intereses += 1;
-          } else if (pregunta.tipo === 'Aptitud') {
-            puntuaciones[pregunta.area].aptitudes += 1;
-          }
-        }
-      }
-    }
-
-    const perfilOrdenado = Object.keys(puntuaciones).map((area) => {
-      const intereses = puntuaciones[area].intereses;
-      const aptitudes = puntuaciones[area].aptitudes;
-      return {
-        letra: area,
-        areaNombre: this.AREAS_CHASIDE[area],
-        puntosInteres: intereses,
-        puntosAptitud: aptitudes,
-        puntuacionTotal: intereses + aptitudes,
-      };
-    });
-
-    perfilOrdenado.sort((a, b) => b.puntuacionTotal - a.puntuacionTotal);
-    return perfilOrdenado;
-  }
-
-  private calcularGHQ28(respuestas: Record<string, string>, preguntas: Pregunta[]) {
-    const puntuaciones: Record<string, number> = {
-      psicosomaticos: 0,
-      ansiedad: 0,
-      disfuncion_social: 0,
-      depresion: 0,
-    };
-
-    for (const [idPregunta, respuesta] of Object.entries(respuestas)) {
-      const pregunta = preguntas.find((p) => p.id === Number(idPregunta));
-      if (pregunta) {
-        const idx = pregunta.opciones.indexOf(respuesta);
-        if (idx >= 2) {
-          puntuaciones[pregunta.area] += 1;
-        }
-      }
-    }
-
-    const total = Object.values(puntuaciones).reduce((a, b) => a + b, 0);
-
-    return {
-      psicosomaticos: puntuaciones.psicosomaticos,
-      ansiedad: puntuaciones.ansiedad,
-      disfuncionSocial: puntuaciones.disfuncion_social,
-      depresion: puntuaciones.depresion,
-      total,
     };
   }
 }

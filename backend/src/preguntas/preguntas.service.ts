@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException, Logger } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Pregunta } from './entities/pregunta.entity';
@@ -7,20 +7,23 @@ import { UpdatePreguntaDto } from './dto/update-pregunta.dto';
 
 @Injectable()
 export class PreguntasService {
-  private readonly logger = new Logger(PreguntasService.name);
-
   constructor(
     @InjectRepository(Pregunta)
     private preguntasRepository: Repository<Pregunta>,
   ) {}
 
   async create(createDto: CreatePreguntaDto) {
-    const count = await this.preguntasRepository.count({ where: { testId: createDto.testId } });
-    const pregunta = this.preguntasRepository.create({
-      ...createDto,
-      orden: createDto.orden ?? count,
-    });
-    return this.preguntasRepository.save(pregunta);
+    const { testId, texto, opciones, area, tipo, orden } = createDto;
+    const position =
+      orden ?? (await this.preguntasRepository.countBy({ testId }));
+    const result = await this.preguntasRepository
+      .createQueryBuilder()
+      .insert()
+      .into(Pregunta)
+      .values({ testId, texto, opciones, area, tipo, orden: position })
+      .returning('*')
+      .execute();
+    return (result.raw as Pregunta[])[0];
   }
 
   async findByTest(testId: number) {
@@ -32,7 +35,8 @@ export class PreguntasService {
 
   async findOne(id: number) {
     const pregunta = await this.preguntasRepository.findOne({ where: { id } });
-    if (!pregunta) throw new NotFoundException(`La pregunta con ID ${id} no existe`);
+    if (!pregunta)
+      throw new NotFoundException(`La pregunta con ID ${id} no existe`);
     return pregunta;
   }
 
@@ -59,13 +63,6 @@ export class PreguntasService {
     return this.preguntasRepository.count({ where: { testId } });
   }
 
-  async bulkCreate(dtos: CreatePreguntaDto[]) {
-    const entities = dtos.map((dto, i) =>
-      this.preguntasRepository.create({ ...dto, orden: dto.orden ?? i }),
-    );
-    return this.preguntasRepository.save(entities);
-  }
-
   async moveUp(id: number) {
     const pregunta = await this.findOne(id);
     if (pregunta.orden <= 0) return pregunta;
@@ -85,7 +82,9 @@ export class PreguntasService {
 
   async moveDown(id: number) {
     const pregunta = await this.findOne(id);
-    const maxOrden = await this.preguntasRepository.count({ where: { testId: pregunta.testId } });
+    const maxOrden = await this.preguntasRepository.count({
+      where: { testId: pregunta.testId },
+    });
     if (pregunta.orden >= maxOrden - 1) return pregunta;
 
     const siguiente = await this.preguntasRepository.findOne({

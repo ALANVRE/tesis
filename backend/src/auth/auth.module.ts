@@ -1,3 +1,5 @@
+import { Grupo } from '../grupos/entities/grupo.entity';
+import { JWT_SCOPE, jwtLifetime, jwtSecret } from './auth.config';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { JwtModule } from '@nestjs/jwt';
@@ -9,13 +11,17 @@ import { JwtStrategy } from './strategies/jwt.strategy';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([User]),
+    TypeOrmModule.forFeature([User, Grupo]),
     PassportModule.register({ defaultStrategy: 'jwt' }),
-    JwtModule.register({
-      secret: process.env.JWT_SECRET ?? 'default-secret',
-      signOptions: {
-        expiresIn: '7d' as const,
-      },
+    JwtModule.registerAsync({
+      useFactory: () => ({
+        secret: jwtSecret(),
+        signOptions: {
+          ...JWT_SCOPE,
+          algorithm: 'HS256',
+          expiresIn: jwtLifetime(),
+        },
+      }),
     }),
   ],
   controllers: [AuthController],

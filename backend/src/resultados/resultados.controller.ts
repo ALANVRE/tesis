@@ -1,35 +1,52 @@
-import { Controller, Get, Post, Body, Query } from '@nestjs/common';
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Query,
+  Param,
+  ParseUUIDPipe,
+} from '@nestjs/common';
 import { ResultadosService } from './resultados.service';
 import { CreateResultadoDto } from './dto/create-resultado.dto';
-import { Public } from '../auth/decorators/public.decorator';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { CurrentUser } from '../auth/decorators/current-user.decorator';
+import { User } from '../auth/entities/user.entity';
+import { EvaluationAttemptsService } from './evaluation-attempts.service';
+import { StartAttemptDto } from './dto/start-attempt.dto';
+import { ResultadosQueryDto } from './dto/resultados-query.dto';
 
 @Controller('resultados')
 export class ResultadosController {
-  constructor(private readonly resultadosService: ResultadosService) {}
+  constructor(
+    private readonly resultadosService: ResultadosService,
+    private readonly attempts: EvaluationAttemptsService,
+  ) {}
 
-  @Public()
-  @Post()
-  create(@Body() createResultadoDto: CreateResultadoDto) {
-    return this.resultadosService.create(createResultadoDto);
+  @Roles(['student'])
+  @Post('intentos')
+  start(@Body() dto: StartAttemptDto, @CurrentUser() user: User) {
+    return this.attempts.start(dto, user);
   }
 
-  @Public()
-  @Get()
-  findAll(
-    @Query('page') page?: string,
-    @Query('limit') limit?: string,
-    @Query('tipo') tipo?: string,
-    @Query('search') search?: string,
-    @Query('fechaInicio') fechaInicio?: string,
-    @Query('fechaFin') fechaFin?: string,
+  @Roles(['student'])
+  @Get('intentos/:id')
+  findAttempt(
+    @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
+    @CurrentUser() user: User,
   ) {
-    return this.resultadosService.findAllPaginated({
-      page: page ? parseInt(page, 10) : undefined,
-      limit: limit ? parseInt(limit, 10) : undefined,
-      tipo,
-      search,
-      fechaInicio,
-      fechaFin,
-    });
+    return this.attempts.find(id, user);
+  }
+
+  @Roles(['student'])
+  @Post()
+  create(@Body() dto: CreateResultadoDto, @CurrentUser() user: User) {
+    return this.attempts.submit(dto, user);
+  }
+
+  @Roles(['admin'])
+  @Get()
+  findAll(@Query() query: ResultadosQueryDto) {
+    return this.resultadosService.findAllPaginated(query);
   }
 }

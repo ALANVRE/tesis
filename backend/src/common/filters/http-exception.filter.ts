@@ -26,15 +26,22 @@ export class AllExceptionsFilter implements ExceptionFilter {
       if (typeof exceptionResponse === 'string') {
         message = exceptionResponse;
       } else {
-        const resp = exceptionResponse as Record<string, unknown>;
-        message = (resp.message as string | string[]) ?? exception.message;
+        const candidate =
+          'message' in exceptionResponse
+            ? exceptionResponse.message
+            : undefined;
+        message =
+          typeof candidate === 'string' ||
+          (Array.isArray(candidate) &&
+            candidate.every((value: unknown) => typeof value === 'string'))
+            ? candidate
+            : exception.message;
       }
     }
 
     if (status === HttpStatus.INTERNAL_SERVER_ERROR) {
       this.logger.error(
-        `${request.method} ${request.url}`,
-        exception instanceof Error ? exception.stack : undefined,
+        `Error interno al procesar una solicitud ${request.method}`,
       );
     }
 
@@ -42,7 +49,7 @@ export class AllExceptionsFilter implements ExceptionFilter {
       statusCode: status,
       message: Array.isArray(message) ? message : [message],
       timestamp: new Date().toISOString(),
-      path: request.url,
+      path: request.path,
     });
   }
 }

@@ -1,20 +1,46 @@
-import { Test, TestingModule } from '@nestjs/testing';
+import { EvaluationAttemptsService } from './evaluation-attempts.service';
+import { Test } from '@nestjs/testing';
 import { ResultadosController } from './resultados.controller';
 import { ResultadosService } from './resultados.service';
 
 describe('ResultadosController', () => {
   let controller: ResultadosController;
+  const service = { findAllPaginated: jest.fn() };
 
   beforeEach(async () => {
-    const module: TestingModule = await Test.createTestingModule({
+    jest.resetAllMocks();
+    const module = await Test.createTestingModule({
       controllers: [ResultadosController],
-      providers: [ResultadosService],
+      providers: [
+        { provide: ResultadosService, useValue: service },
+        { provide: EvaluationAttemptsService, useValue: {} },
+      ],
     }).compile();
 
-    controller = module.get<ResultadosController>(ResultadosController);
+    controller = module.get(ResultadosController);
   });
 
-  it('should be defined', () => {
-    expect(controller).toBeDefined();
+  it('forwards validated paging parameters and filters', async () => {
+    const page = { data: [], total: 0, page: 2, limit: 5, totalPages: 0 };
+    service.findAllPaginated.mockResolvedValue(page);
+
+    await expect(
+      controller.findAll({
+        page: 2,
+        limit: 5,
+        tipo: 'GHQ28',
+        search: 'Ana',
+        fechaInicio: '2026-01-01',
+        fechaFin: '2026-01-31',
+      }),
+    ).resolves.toEqual(page);
+    expect(service.findAllPaginated).toHaveBeenCalledWith({
+      page: 2,
+      limit: 5,
+      tipo: 'GHQ28',
+      search: 'Ana',
+      fechaInicio: '2026-01-01',
+      fechaFin: '2026-01-31',
+    });
   });
 });
