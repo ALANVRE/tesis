@@ -58,6 +58,15 @@ Desde `backend`, ejecuta `npm test -- --runInBand`, `npm run test:e2e -- --runIn
 - [Manual del administrador](docs/MANUAL_ADMINISTRADOR.md)
 - [Manual del estudiante](docs/MANUAL_ESTUDIANTE.md)
 
+## Cierre técnico y entrega académica
+
+- [Resumen ejecutivo final](docs/RESUMEN_EJECUTIVO_FINAL.md)
+- [Acta de cierre técnico](docs/ACTA_CIERRE_TECNICO.md)
+- [Guía de demostración sintética](docs/GUIA_DEMOSTRACION.md)
+- [Inventario de entregables](docs/INVENTARIO_ENTREGABLES.md)
+- [Plan de pendientes institucionales](docs/PLAN_PENDIENTES_INSTITUCIONALES.md)
+- [Auditoría final](docs/AUDITORIA_FINAL.md), [matriz de trazabilidad](docs/MATRIZ_TRAZABILIDAD.md), [pruebas de aceptación](docs/PRUEBAS_ACEPTACION.md) y [dictamen](docs/DICTAMEN_PREPARACION.md).
+
 ## Bitácoras conservadas
 
 | Documento | Lectura |
