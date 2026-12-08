@@ -33,3 +33,9 @@ En Fase 8.3 se revisaron los manuales, textos alternativos, enlaces y capturas e
 5. Registrar resultado por paso, si existe una alternativa operable y el impacto de fallos. Completar medición de contraste y el resto de criterios WCAG con una auditoría específica. Las evidencias deben usar datos sintéticos.
 
 [Propuesta de despliegue](DESPLIEGUE.md) · [Riesgos y pendientes](LIMITACIONES_Y_PENDIENTES.md) · [Índice del proyecto](../README.md)
+
+## Evidencia de seguridad, privacidad y continuidad
+
+Antes de un piloto con datos reales, registrar aprobación institucional del tratamiento, validación psicométrica, revisión jurídica de la normativa vigente y procedimientos de acceso, retención y notificación. La [evaluación de seguridad y privacidad](SEGURIDAD_Y_PRIVACIDAD.md) distingue controles existentes de medidas pendientes. Consignar el resultado del [plan de recuperación](RESPALDO_Y_RECUPERACION.md), el [mantenimiento](MANTENIMIENTO.md) y la [respuesta a incidentes](GESTION_INCIDENTES.md). Revisar y asignar el [riesgo crítico residual y los riesgos altos](MATRIZ_RIESGOS.md) antes de ampliar el alcance.
+
+La publicación de Codex Cloud permanece aplazada para el entorno de desarrollo. Este pendiente es independiente de la aprobación del tratamiento institucional.

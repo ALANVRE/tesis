@@ -111,3 +111,7 @@ El script habitual `npm run lint` del backend aplica correcciones. La invocació
 - Registrar errores y verificaciones sin tokens, respuestas, nombres de estudiantes ni cuerpos sensibles. Para pruebas de carga, mutaciones o restauraciones, usar PostgreSQL desechable y datos sintéticos.
 
 [Arquitectura](ARQUITECTURA.md) · [Modelo de datos](BASE_DE_DATOS.md) · [API](API.md) · [Limitaciones](LIMITACIONES_Y_PENDIENTES.md)
+
+## Seguridad, mantenimiento y continuidad
+
+Usa la [matriz de acceso](SEGURIDAD_Y_PRIVACIDAD.md), el [plan de respaldo y recuperación](RESPALDO_Y_RECUPERACION.md), las [rutinas de mantenimiento](MANTENIMIENTO.md), el [procedimiento de incidentes](GESTION_INCIDENTES.md) y el [registro de riesgos](MATRIZ_RIESGOS.md). Para validar HOST sobre el backend compilado y PostgreSQL desechable, ejecuta `npm run test:e2e:host` desde `backend`. El perfil privado usa HOST nativo en loopback. Ejecuta diagnósticos sobre la base persistente solo en lectura y con el destino previamente verificado.

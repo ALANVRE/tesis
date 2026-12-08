@@ -21,3 +21,9 @@ El sistema está operativo en un entorno privado de desarrollo. Una puesta en pr
 | Infraestructura institucional | El entorno privado no acredita capacidad, disponibilidad o seguridad productiva. | Crítica | Diseñar HTTPS, separación de entornos, mínimos privilegios, secretos, copias cifradas con restauración ensayada, observabilidad sin datos sensibles, pruebas de capacidad y plan de recuperación. Decisión técnica e institucional. | Sí. |
 
 El sistema entrega puntuaciones informáticas y carece de diagnóstico clínico automatizado. La situación institucional se mantiene como pendiente de evidencia. [Reglas de negocio](REGLAS_DE_NEGOCIO.md)
+
+## Seguimiento de la Fase 8.4
+
+La [matriz de riesgos](MATRIZ_RIESGOS.md) registra prioridades, evidencia y responsables propuestos. La revisión normativa en portales oficiales quedó limitada por la conectividad. Se mantiene la revisión jurídica e institucional antes de tratar datos reales.
+
+Por decisión del propietario, la Fase 8.3.6 queda aplazada. Pendientes expresos son los **ensayos funcionales de los nuevos envoltorios**, la **verificación del mecanismo de retorno íntegro de la configuración publicada** y su **publicación**. Se conserva la configuración y el servicio actuales. Estos pendientes no bloquean las fases documentales.

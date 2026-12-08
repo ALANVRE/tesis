@@ -23,7 +23,7 @@ npm --prefix frontend run build
 
 Sigue el [manual de instalación](docs/INSTALACION.md) para una base nueva, una existente o una restauración. El backend exige un esquema compatible y cero migraciones pendientes, verificados con `node dist/database/migrate.js --check`. La [propuesta de configuración Cloud](docs/CONFIGURACION_CODEX_CLOUD.md) contiene el arranque privado coordinado y permanece pendiente de publicación.
 
-Desde `backend`, las pruebas se ejecutan con `npm test -- --runInBand` y `npm run test:e2e -- --runInBand`. La línea base aprobada tiene 171 pruebas y cuatro migraciones aplicadas, con cero pendientes en el entorno privado.
+Desde `backend`, ejecuta `npm test -- --runInBand`, `npm run test:e2e -- --runInBand` y `npm run test:e2e:host`. La línea base del candidato tiene 184 pruebas aprobadas y el entorno privado conserva cuatro migraciones aplicadas, con cero pendientes.
 
 ## Documentación técnica
 
@@ -44,6 +44,14 @@ Desde `backend`, las pruebas se ejecutan con `npm test -- --runInBand` y `npm ru
 | [Configuración de Codex Cloud](docs/CONFIGURACION_CODEX_CLOUD.md) | Inventario observado, setup propuesto y arranque privado reproducible. |
 | [Despliegue](docs/DESPLIEGUE.md) | Infraestructura candidata, operación y dimensionamiento preliminar. |
 | [Checklist de producción](docs/CHECKLIST_PRODUCCION.md) | Requisitos, bloqueantes y revisión con lector de pantalla. |
+
+## Seguridad, privacidad y continuidad
+
+- [Seguridad y privacidad](docs/SEGURIDAD_Y_PRIVACIDAD.md)
+- [Respaldo y recuperación](docs/RESPALDO_Y_RECUPERACION.md)
+- [Mantenimiento](docs/MANTENIMIENTO.md)
+- [Gestión de incidentes](docs/GESTION_INCIDENTES.md)
+- [Matriz de riesgos](docs/MATRIZ_RIESGOS.md)
 
 ## Manuales de usuario
 
@@ -66,4 +74,4 @@ Desde `backend`, las pruebas se ejecutan con `npm test -- --runInBand` y `npm ru
 
 ## Estado y límites
 
-Referencia técnica del commit `6823b658818297958824d2d652ae56ef0e8bd478`, validado en desarrollo privado. SSO permanece deshabilitado. La reanudación, el acceso de estudiantes a sus puntuaciones, la validación psicométrica, la auditoría de accesibilidad y la preparación de producción están pendientes.
+Referencia técnica del candidato `dab2d59a3755d7f4e86e15e4223ea153a2a671c5`, activo en desarrollo privado. El propietario aplazó Fase 8.3.6. Quedan pendientes el ensayo funcional de los envoltorios, la verificación del retorno íntegro y la publicación de la configuración Cloud. Las siguientes fases documentales pueden continuar. SSO permanece deshabilitado. La reanudación, el acceso de estudiantes a sus puntuaciones, la validación psicométrica, la auditoría de accesibilidad y la preparación de producción están pendientes.
