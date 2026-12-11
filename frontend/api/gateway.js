@@ -1,7 +1,7 @@
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
 
+const privateShell = new URL('../demo-private/index.html', import.meta.url);
 const COOKIE = '__Host-tesis-demo';
 const SESSION_SECONDS = 3600;
 const UPSTREAM_TIMEOUT_MS = 52_000;
@@ -97,6 +97,7 @@ async function discardBody(response) {
 }
 
 function unavailable(response, html) {
+  console.warn('[demo-gateway] backend-unavailable');
   const message = 'El servicio está iniciando o no está disponible. Espera y reintenta manualmente.';
   response.setHeader('Retry-After', '15');
   if (html) return sendHtml(response, 503, '<p>' + message + '</p>' + admissionForm);
@@ -197,7 +198,7 @@ async function proxy(request, response, config, query, route, viewer, fetchUpstr
 }
 
 export function createGateway({ env = process.env, now = () => Math.floor(Date.now() / 1000),
-  fetchUpstream = fetch, loadShell = () => readFile(resolve('demo-private/index.html')) } = {}) {
+  fetchUpstream = fetch, loadShell = () => readFile(privateShell) } = {}) {
   return async (request, response) => {
     response.setHeader('Cache-Control', 'private, no-store');
     response.setHeader('X-Content-Type-Options', 'nosniff');
@@ -209,6 +210,7 @@ export function createGateway({ env = process.env, now = () => Math.floor(Date.n
     try {
       config = configuration(env);
     } catch {
+      console.warn('[demo-gateway] configuration-invalid');
       return sendHtml(response, 503, '<h1>Demostración no disponible</h1>');
     }
     if (request.headers.host !== config.origin.host ||
@@ -251,6 +253,7 @@ export function createGateway({ env = process.env, now = () => Math.floor(Date.n
       response.setHeader('Content-Type', 'text/html; charset=utf-8');
       return response.end(request.method === 'HEAD' ? undefined : shell);
     } catch {
+      console.warn('[demo-gateway] private-shell-unavailable');
       return sendHtml(response, 503, '<h1>Demostración no disponible</h1>');
     }
   };

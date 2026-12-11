@@ -7,9 +7,15 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { createServer } from 'node:https';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { test } from 'node:test';
-import { createGateway } from '../api/gateway.js';
+
+// Set VERCEL_ARTIFACT to the directory with functions/ and static/ from the builders.
+const artifact = process.env.VERCEL_ARTIFACT;
+const { createGateway } = await import(artifact
+  ? pathToFileURL(resolve(artifact, 'functions/api/gateway.func/api/gateway.js')).href
+  : new URL('../api/gateway.js', import.meta.url).href);
 
 const require = createRequire(import.meta.url);
 const { chromium } = require(process.env.PLAYWRIGHT_MODULE ?? 'playwright');
@@ -43,11 +49,16 @@ test('Chromium envía el Origin exacto en los formularios de acceso y salida', {
 
   const requests = [];
   const upstream = [];
+  const resources = [];
+  const documents = [];
   let gateway;
   const canonical = await listen(createServer(tls, async (req, res) => {
     const path = new URL(req.url, canonical).pathname;
     const rule = routes.find(({ src }) => new RegExp('^' + src + '$').test(path));
     let body;
+    if (req.headers['sec-fetch-dest'] === 'document') {
+      res.on('finish', () => documents.push({ path, status: res.statusCode }));
+    }
     if (req.method === 'POST') {
       const chunks = [];
       for await (const chunk of req) chunks.push(chunk);
@@ -56,7 +67,22 @@ test('Chromium envía el Origin exacto en los formularios de acceso y salida', {
         path: req.url, origin: req.headers.origin, site: req.headers['sec-fetch-site'], status: res.statusCode,
       }));
     }
-    const url = rule ? path.replace(new RegExp('^' + rule.src + '$'), rule.dest) : req.url;
+    const rewritten = rule && path.replace(new RegExp('^' + rule.src + '$'), rule.dest);
+    const asset = rewritten || path;
+    if (artifact && req.method === 'GET' && (asset === '/index.html' ||
+        asset === '/favicon.svg' || /^\/assets\/[\w.-]+\.(js|css)$/.test(asset))) {
+      const file = await readFile(join(artifact, 'static', asset)).catch((error) => {
+        if (error.code !== 'ENOENT') throw error;
+      });
+      if (file) {
+        const types = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml' };
+        res.setHeader('Content-Type', types[asset.split('.').at(-1)]);
+        resources.push({ path: asset, status: 200 });
+        res.end(file);
+        return;
+      }
+    }
+    const url = rewritten || req.url;
     await gateway({ method: req.method, headers: req.headers, url, body }, res);
   }), t);
   const foreign = await listen(createServer(tls, (_req, res) => {
@@ -76,7 +102,7 @@ test('Chromium envía el Origin exacto en los formularios de acceso y salida', {
       }),
     },
     now: () => 1000,
-    loadShell: async () => '<h1>Aplicación sintética</h1>',
+    ...(artifact ? {} : { loadShell: async () => '<h1>Aplicación sintética</h1>' }),
     fetchUpstream: async (url, init) => {
       upstream.push(url.pathname);
       if (url.pathname === '/api/demo-admission-check') return new Response(null, { status: 204 });
@@ -95,6 +121,14 @@ test('Chromium envía el Origin exacto en los formularios de acceso y salida', {
   const initial = await page.goto(canonical);
   assert.equal(initial.status(), 401);
   const policy = initial.headers()['referrer-policy'];
+  if (artifact) {
+    for (const path of ['/index.html', '/demo-private/index.html', '/dashboard']) {
+      const denied = await page.goto(canonical + path);
+      assert.equal(denied.status(), 401);
+      assert.match(await denied.text(), /Demostración privada/);
+    }
+    await page.goto(canonical);
+  }
   assert.equal(await page.evaluate(async () => (await fetch('/api/demo/tests')).status), 401);
   assert.deepEqual(upstream, []);
 
@@ -114,7 +148,23 @@ test('Chromium envía el Origin exacto en los formularios de acceso y salida', {
   await page.waitForLoadState('domcontentloaded');
   const [cookie] = await context.cookies(canonical);
   if (admission.status() === 303) {
-    assert.equal(await page.getByRole('heading', { name: 'Aplicación sintética' }).count(), 1);
+    if (artifact) {
+      t.diagnostic(JSON.stringify({ documents, resources }));
+      assert.equal(documents.at(-1).status, 200, 'GET / tras aceptar la invitación');
+      await page.getByRole('heading', { name: 'Iniciar sesión' }).waitFor();
+      assert.ok(resources.some(({ path }) => path.endsWith('.js')));
+      assert.ok(resources.some(({ path }) => path.endsWith('.css')));
+      const favicon = await page.evaluate(async () => {
+        const response = await fetch('/favicon.ico');
+        return { status: response.status, type: response.headers.get('content-type') };
+      });
+      assert.deepEqual(favicon, { status: 200, type: 'image/svg+xml' });
+      const deep = await page.goto(canonical + '/dashboard');
+      assert.equal(deep.status(), 200);
+      await page.getByRole('heading', { name: 'Iniciar sesión' }).waitFor();
+    } else {
+      assert.equal(await page.getByRole('heading', { name: 'Aplicación sintética' }).count(), 1);
+    }
     assert.equal(await page.evaluate(async () => (await fetch('/api/demo/tests')).status), 401);
   }
 
@@ -126,7 +176,7 @@ test('Chromium envía el Origin exacto en los formularios de acceso y salida', {
   const crossed = await submit('Enviar');
 
   // Evidence includes status and origin only. Form data and cookie values stay out of output.
-  t.diagnostic(JSON.stringify({ policy, canonical, foreign, requests }));
+  t.diagnostic(JSON.stringify({ policy, canonical, foreign, requests, documents, resources }));
   assert.equal(policy, 'same-origin');
   assert.equal(invalid.status(), 401);
   assert.equal(admission.status(), 303);
