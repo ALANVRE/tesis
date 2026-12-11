@@ -78,6 +78,22 @@ test('rejects bad invitation, other origin, secondary host, altered or expired c
   assert.equal((await tester({ env: rotated }).request('/', { headers: { cookie: session } })).status, 401);
 });
 
+test('admission and logout reject null, missing and foreign origins even with same-origin fetch metadata', async () => {
+  const { request, permits } = tester();
+  for (const origin of ['null', undefined, 'https://foreign.example.test']) {
+    for (const path of ['/api/gateway', '/api/gateway?exit=1']) {
+      const denied = await request(path, {
+        method: 'POST',
+        body: credentials,
+        headers: { ...contentType, origin, 'sec-fetch-site': 'same-origin' },
+      });
+      assert.equal(denied.status, 403);
+      assert.equal(denied.received.has('set-cookie'), false);
+    }
+  }
+  assert.equal(permits.length, 0);
+});
+
 test('only sends the origin, route, JSON and allowed headers upstream', async () => {
   const { request, admit, calls } = tester();
   const cookie = (await admit()).split(';')[0];
