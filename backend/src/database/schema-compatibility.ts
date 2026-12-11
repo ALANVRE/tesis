@@ -71,7 +71,14 @@ function describeDifference(
             : constraint,
         )
       : actual.constraints;
-  if (!isSame(constraints, expected.constraints))
+  // PostgreSQL ordena las definiciones según la colación de cada base.
+  const actualConstraints = constraints
+    .map((item) => JSON.stringify(item))
+    .sort();
+  const expectedConstraints = expected.constraints
+    .map((item) => JSON.stringify(item))
+    .sort();
+  if (!isSame(actualConstraints, expectedConstraints))
     differences.push(`Restricciones incompatibles en ${name}`);
   if (!isSame(actual.triggers, expected.triggers))
     differences.push(`Disparadores incompatibles en ${name}`);
