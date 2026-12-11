@@ -83,5 +83,9 @@
     ],
     "coverageDirectory": "../coverage",
     "testEnvironment": "node"
+  },
+  "overrides": {
+    "cross-spawn": "7.1.0",
+    "proxy-addr": "2.0.8"
   }
 }

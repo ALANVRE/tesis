@@ -22,3 +22,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# HTML empaquetado en la función Vercel.
+/demo-private/

@@ -1,0 +1,4 @@
+# Configuración privada de entorno en cualquier componente.
+.env
+.env.*
+!.env.example

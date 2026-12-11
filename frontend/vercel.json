@@ -1,0 +1,16 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "vite",
+  "installCommand": "npm ci",
+  "buildCommand": "VITE_API_URL=/api/demo npm run build && mkdir -p demo-private && mv dist/index.html demo-private/index.html",
+  "outputDirectory": "dist",
+  "functions": {
+    "api/gateway.js": { "includeFiles": "demo-private/index.html", "maxDuration": 60 }
+  },
+  "routes": [
+    { "src": "/api/demo/(.*)", "dest": "/api/gateway?route=$1" },
+    { "src": "/salir-demo", "dest": "/api/gateway?exit=1" },
+    { "handle": "filesystem" },
+    { "src": "/(.*)", "dest": "/api/gateway" }
+  ]
+}

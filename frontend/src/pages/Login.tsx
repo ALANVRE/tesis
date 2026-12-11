@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { isAxiosError } from 'axios';
 import api from '../services/api';
 import { saveSession } from '../services/session';
 import type { LoginResponse } from '../types';
@@ -26,9 +27,16 @@ export function Login() {
       });
       saveSession(data.token);
       void navigate(data.usuario.rol === 'admin' ? '/dashboard' : '/test', { replace: true });
-    } catch {
+    } catch (failure: unknown) {
       setVisible(false);
-      setError('No se pudo iniciar sesión. Verifica tus datos o vuelve a intentarlo.');
+      const status = isAxiosError(failure) ? failure.response?.status : undefined;
+      if (status === 429) {
+        setError('Se alcanzó el límite de intentos. Espera antes de volver a intentarlo.');
+      } else if (status === 503) {
+        setError('El servicio aún no está disponible. Espera y vuelve a iniciar sesión.');
+      } else {
+        setError('No se pudo iniciar sesión. Verifica tus datos o vuelve a intentarlo.');
+      }
     } finally {
       setBusy(false);
     }

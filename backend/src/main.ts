@@ -4,6 +4,7 @@ import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { AppModule } from './app.module';
 import { AllExceptionsFilter } from './common/filters/http-exception.filter';
+import { demoAccess } from './demo-access';
 
 async function bootstrap() {
   const host = process.env.HOST;
@@ -11,9 +12,12 @@ async function bootstrap() {
     throw new Error('HOST debe ser una dirección IP válida');
   }
 
+  const demo = demoAccess();
   const app = await NestFactory.create(AppModule);
+  if (demo) app.use(demo.middleware);
 
-  const corsOrigin = process.env.CORS_ORIGIN ?? 'http://localhost:5173';
+  const corsOrigin =
+    demo?.origin ?? process.env.CORS_ORIGIN ?? 'http://localhost:5173';
   app.enableCors({
     origin: corsOrigin.split(',').map((o) => o.trim()),
     exposedHeaders: ['X-Catalog-Version', 'X-Publication-Version'],

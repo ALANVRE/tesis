@@ -1,0 +1,36 @@
+services:
+  - type: web
+    name: tesis-demo-api
+    runtime: node
+    plan: free
+    rootDir: backend
+    autoDeployTrigger: off
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: test "$DEMO_MODE" = "1" && npm run start:prod
+    envVars:
+      - key: NODE_VERSION
+        value: 24.22.3
+      - key: HOST
+        value: 0.0.0.0
+      - key: DEMO_MODE
+        value: "1"
+      - key: DB_SSL_MODE
+        value: verify-full
+      - key: DB_PORT
+        value: "5432"
+      - key: JWT_EXPIRES_IN
+        value: 1h
+      - key: DB_HOST
+        sync: false
+      - key: DB_NAME
+        sync: false
+      - key: DB_USER
+        sync: false
+      - key: DB_PASSWORD
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: CORS_ORIGIN
+        sync: false
+      - key: DEMO_GATEWAY_KEY
+        sync: false
