@@ -3,7 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import type { ReactNode } from 'react';
 import { Brand, Icon } from './Interface';
 
-export function StudentLayout({ children }: { children: ReactNode }) {
+export function StudentLayout({ children, canLeave }: { children: ReactNode; canLeave?: () => boolean }) {
   const navigate = useNavigate();
   return (
     <div className="min-h-screen">
@@ -11,7 +11,7 @@ export function StudentLayout({ children }: { children: ReactNode }) {
         Saltar al contenido
       </a>
       <header className="topbar">
-        <Link to="/test" aria-label="Mis evaluaciones">
+        <Link to="/test" aria-label="Mis evaluaciones" onClick={(event) => { if (canLeave && !canLeave()) event.preventDefault(); }}>
           <Brand />
         </Link>
         <button
@@ -19,6 +19,7 @@ export function StudentLayout({ children }: { children: ReactNode }) {
           className="button"
           aria-label="Cerrar sesión"
           onClick={() => {
+            if (canLeave && !canLeave()) return;
             clearSession();
             void navigate('/', { replace: true });
           }}

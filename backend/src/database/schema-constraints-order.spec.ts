@@ -64,7 +64,7 @@ describe('checkDatabaseSchema con el orden de C.UTF-8 builtin', () => {
     const databaseOrder = structuredClone(observed);
     await expect(
       checkDatabaseSchema(readerWithConstraints(table, observed)),
-    ).resolves.toBe('listo');
+    ).resolves.toBe('fase6');
     expect(current[table].constraints).toEqual(expectedOrder);
     expect(observed).toEqual(databaseOrder);
   });
@@ -77,7 +77,7 @@ describe('checkDatabaseSchema con el orden de C.UTF-8 builtin', () => {
       checkDatabaseSchema(
         readerWithConstraints('evaluation_catalogs', observed),
       ),
-    ).resolves.toBe('listo');
+    ).resolves.toBe('fase6');
   });
 
   describe.each(tables)('restricciones estrictas en %s', (table) => {

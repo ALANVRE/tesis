@@ -108,3 +108,7 @@ Comandos adicionales locales, después de instalar dependencias y compilar el ba
 node --test frontend/test/gateway.test.js
 bash backend/test/demo/run.sh
 ```
+
+## Candidato de Fase 10
+
+Para una actualización posterior desde el esquema de cuatro migraciones, seguir el [procedimiento coordinado de Fase 10](ACTUALIZACION_DEMO_FASE_10.md). La [auditoría 9.6](AUDITORIA_DEPENDENCIAS_FASE_96.md) sustituye la medición histórica de dependencias para este candidato.

@@ -1,3 +1,5 @@
+import { CustomQuestionnairesController } from '../evaluaciones/custom.controller';
+import { CustomQuestionnaires } from '../evaluaciones/custom.service';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { TestsService } from './tests.service';
@@ -29,8 +31,13 @@ import { QuestionnaireSummaryController } from './questionnaire-summary.controll
     TestsController,
     QuestionnaireRevisionsController,
     QuestionnaireSummaryController,
+    CustomQuestionnairesController,
   ],
-  providers: [TestsService, QuestionnaireRevisionsService],
+  providers: [
+    TestsService,
+    QuestionnaireRevisionsService,
+    CustomQuestionnaires,
+  ],
   exports: [TestsService],
 })
 export class TestsModule {}

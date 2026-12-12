@@ -23,12 +23,16 @@ export const PrivateRoute = ({ role }: { role: Role }) => {
     }
 
     const controller = new AbortController();
-    const timer = window.setTimeout(() => {
-      clearSession();
-      void navigate('/', { replace: true });
-    }, Math.min(expiresAt - Date.now(), 2_147_483_647));
+    const timer = window.setTimeout(
+      () => {
+        clearSession();
+        void navigate('/', { replace: true });
+      },
+      Math.min(expiresAt - Date.now(), 2_147_483_647),
+    );
 
-    void api.get<Identity>('/auth/me', { signal: controller.signal })
+    void api
+      .get<Identity>('/auth/me', { signal: controller.signal })
       .then(({ data }) => setVerified({ token, identity: data }))
       .catch(() => {
         if (!controller.signal.aborted) setFailed(true);
@@ -40,14 +44,36 @@ export const PrivateRoute = ({ role }: { role: Role }) => {
     };
   }, [expiresAt, navigate, token]);
 
+  useEffect(() => {
+    const root = document.getElementById('root');
+    const hide = () => {
+      if (root) root.hidden = true;
+    };
+    const restore = (event: PageTransitionEvent) => {
+      if (event.persisted) window.location.reload();
+    };
+    window.addEventListener('pagehide', hide);
+    window.addEventListener('pageshow', restore);
+    return () => {
+      window.removeEventListener('pagehide', hide);
+      window.removeEventListener('pageshow', restore);
+    };
+  }, []);
+
   if (!token || expiresAt === null) return null;
-  if (failed) return <p role="alert">No se pudo verificar la sesión. <a href="/">Volver al inicio</a></p>;
+  if (failed)
+    return (
+      <p role="alert">
+        No se pudo verificar la sesión. <a href="/">Volver al inicio</a>
+      </p>
+    );
   if (verified?.token !== token) return <p role="status">Verificando sesión…</p>;
   if (verified.identity.rol !== role) {
     return <Navigate to={verified.identity.rol === 'admin' ? '/dashboard' : '/test'} replace />;
   }
 
-  const needsTests = role === 'student' ||
+  const needsTests =
+    role === 'student' ||
     /^\/(?:cuestionarios|banco-preguntas|asignaciones)(?:\/|$)/i.test(pathname);
   return (
     <TestProvider key={`${token}:${needsTests}`} role={role} enabled={needsTests}>

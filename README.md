@@ -84,3 +84,7 @@ Desde `backend`, ejecuta `npm test -- --runInBand`, `npm run test:e2e -- --runIn
 ## Estado y límites
 
 Referencia técnica del candidato `dab2d59a3755d7f4e86e15e4223ea153a2a671c5`, activo en desarrollo privado. El propietario aplazó Fase 8.3.6. Quedan pendientes el ensayo funcional de los envoltorios, la verificación del retorno íntegro y la publicación de la configuración Cloud. Las siguientes fases documentales pueden continuar. SSO permanece deshabilitado. La reanudación, el acceso de estudiantes a sus puntuaciones, la validación psicométrica, la auditoría de accesibilidad y la preparación de producción están pendientes.
+
+### Fase 10 en revisión
+
+El [constructor y flujo de evaluaciones](docs/FASE_10_CUESTIONARIOS.md) documenta el candidato aislado, la quinta migración y la activación coordinada. Consulta los recorridos de [administración](docs/MANUAL_ADMINISTRADOR.md#cuestionarios-personalizados-y-seguimiento) y [estudiantes](docs/MANUAL_ESTUDIANTE.md#guardado-y-reanudación-en-fase-10).

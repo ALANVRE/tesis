@@ -5,7 +5,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
-import { DataSource } from 'typeorm';
+import { DataSource, EntityManager } from 'typeorm';
 import type { User } from '../auth/entities/user.entity';
 import { Pregunta } from '../preguntas/entities/pregunta.entity';
 import { TestsService } from '../tests/tests.service';
@@ -31,7 +31,7 @@ function checked<T>(work: () => T): T {
 }
 
 export function sameSubmission(
-  stored: Readonly<Record<string, string>>,
+  stored: Readonly<Record<string, string | string[]>>,
   submitted: Readonly<Record<string, unknown>>,
 ): boolean {
   const entries = Object.entries(submitted);
@@ -67,8 +67,29 @@ export class EvaluationAttemptsService {
     private readonly tests: TestsService,
   ) {}
 
+  private async guardLegacyWrites(
+    manager: EntityManager,
+    studentId: number,
+    testId: number,
+  ) {
+    const [managed] = await manager.query<{ present: boolean }[]>(
+      'SELECT EXISTS (SELECT 1 FROM evaluation_participations WHERE "studentId"=$1 AND "testId"=$2) AS present',
+      [studentId, testId],
+    );
+    if (managed.present) {
+      throw new ConflictException(
+        'La evaluación requiere el flujo de reanudación habilitado.',
+      );
+    }
+  }
+
   start(dto: StartAttemptDto, student: User) {
     return this.database.transaction(async (manager) => {
+      await manager.query('SELECT pg_advisory_xact_lock($1,$2)', [
+        student.id,
+        dto.testId,
+      ]);
+      await this.guardLegacyWrites(manager, student.id, dto.testId);
       const test = await this.tests.assertStudentAccess(
         dto.testId,
         student,
@@ -130,12 +151,14 @@ export class EvaluationAttemptsService {
 
   submit(dto: CreateResultadoDto, student: User) {
     return this.database.transaction('READ COMMITTED', async (manager) => {
-      // The lock serializes submissions, including a retry while the first insert is in flight.
       const attempt = await manager.findOne(EvaluationAttempt, {
         where: { id: dto.attemptId, studentId: student.id },
-        lock: { mode: 'pessimistic_write' },
       });
       if (!attempt) throw new NotFoundException('Intento no encontrado');
+      await manager.query('SELECT pg_advisory_xact_lock($1,$2)', [
+        student.id,
+        attempt.testId,
+      ]);
 
       const result = await manager.findOne(Resultado, {
         where: { attemptId: attempt.id },
@@ -150,6 +173,7 @@ export class EvaluationAttemptsService {
         return { id: result.id };
       }
 
+      await this.guardLegacyWrites(manager, student.id, attempt.testId);
       await this.tests.assertStudentAccess(attempt.testId, student, manager);
       const snapshot = await manager.findOneByOrFail(EvaluationCatalog, {
         version: attempt.versionCatalogo,

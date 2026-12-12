@@ -59,6 +59,7 @@ export class ResultadosService {
           attemptId: true,
           testNombre: true,
           perfilVocacional: true,
+          resumenPersonalizado: true,
           tipo: true,
           fechaFinalizacion: true,
           intento: { id: true, versionPublicada: true },

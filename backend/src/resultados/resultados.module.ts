@@ -1,3 +1,5 @@
+import { WorkflowController } from '../evaluaciones/workflow.controller';
+import { EvaluationWorkflow } from '../evaluaciones/workflow.service';
 import { TestsModule } from '../tests/tests.module';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -13,7 +15,7 @@ import { EvaluationAttemptsService } from './evaluation-attempts.service';
     TypeOrmModule.forFeature([Resultado, EvaluationAttempt, EvaluationCatalog]),
     TestsModule,
   ],
-  controllers: [ResultadosController],
-  providers: [ResultadosService, EvaluationAttemptsService],
+  controllers: [ResultadosController, WorkflowController],
+  providers: [ResultadosService, EvaluationAttemptsService, EvaluationWorkflow],
 })
 export class ResultadosModule {}

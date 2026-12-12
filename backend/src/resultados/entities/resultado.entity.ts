@@ -24,7 +24,14 @@ export class Resultado {
   testNombre: string;
 
   @Column({ type: 'json' })
-  respuestas: Record<string, string>;
+  respuestas: Record<string, string | string[]>;
+
+  @Column({ type: 'jsonb', nullable: true })
+  resumenPersonalizado: {
+    puntuado: boolean;
+    obtenido: number | null;
+    maximo: number | null;
+  } | null;
 
   @Column({ type: 'json', nullable: true })
   perfilVocacional: unknown;

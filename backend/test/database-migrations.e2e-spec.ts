@@ -53,7 +53,7 @@ describe('PostgreSQL migrations (e2e)', () => {
     }
   }
 
-  async function migrateLegacyPhase(count: 2 | 3) {
+  async function migrateLegacyPhase(count: 2 | 3 | 4) {
     const old = await new DataSource({
       ...db.options,
       migrations: Object.values(databaseOptions().migrations ?? {}).slice(
@@ -162,7 +162,7 @@ describe('PostgreSQL migrations (e2e)', () => {
       'migraciones pendientes',
     );
     expect(await hasMigrationTable()).toBe(false);
-    await expect(migrateDatabase(db)).resolves.toHaveLength(4);
+    await expect(migrateDatabase(db)).resolves.toHaveLength(5);
     await expect(migrateDatabase(db)).resolves.toEqual([]);
     await expect(checkDatabaseSchema(db.manager)).resolves.toBe('listo');
     const appConnection = await openCheckedDataSource(db.options);
@@ -183,8 +183,11 @@ describe('PostgreSQL migrations (e2e)', () => {
     expect(applied.map((row) => row.name)).toEqual([
       'QuestionnairePublications1760000002000',
       'PerformanceIndexes1760000003000',
+      'QuestionnaireWorkflow1760000004000',
     ]);
-    expect(await db.query('SELECT * FROM resultados')).toEqual(historical);
+    expect(await db.query('SELECT * FROM resultados')).toEqual(
+      historical.map((row) => ({ ...row, resumenPersonalizado: null })),
+    );
     await expect(verifyMigrationSource(db)).resolves.toBe('listo');
   });
 
@@ -197,11 +200,12 @@ describe('PostgreSQL migrations (e2e)', () => {
       'migraciones pendientes',
     );
     expect(await hasMigrationTable()).toBe(false);
-    await expect(migrateDatabase(db)).resolves.toHaveLength(4);
+    await expect(migrateDatabase(db)).resolves.toHaveLength(5);
     expect(await db.query('SELECT * FROM resultados')).toEqual(
       (before as Array<Record<string, unknown>>).map((row) => ({
         ...row,
         attemptId: null,
+        resumenPersonalizado: null,
       })),
     );
   });
@@ -345,7 +349,7 @@ describe('PostgreSQL migrations (e2e)', () => {
     await expect(checkDatabaseSchema(db.manager)).resolves.toBe('vacio');
     expect(await hasMigrationTable()).toBe(false);
     await db.query('DROP EVENT TRIGGER fail_test_migration');
-    await expect(migrateDatabase(db)).resolves.toHaveLength(4);
+    await expect(migrateDatabase(db)).resolves.toHaveLength(5);
   });
 
   it('rolls back earlier index creation if the performance migration fails', async () => {
@@ -369,14 +373,55 @@ describe('PostgreSQL migrations (e2e)', () => {
     const applied = await migrateDatabase(db);
     expect(applied.map(({ name }) => name)).toEqual([
       'PerformanceIndexes1760000003000',
+      'QuestionnaireWorkflow1760000004000',
     ]);
     await expect(migrateDatabase(db)).resolves.toEqual([]);
   });
 
+  it('conserva los intentos previos y exige resolución cuando existen varios abiertos', async () => {
+    await migrateLegacyPhase(4);
+    await db.query(`
+      INSERT INTO users(email,password,nombre,rol) VALUES ('a@example.test','fixture','A','student'),('b@example.test','fixture','B','student');
+      INSERT INTO tests(nombre,descripcion,tiempo,preguntas,tipo) VALUES ('Sintético','','15 min',1,'GHQ28');
+      INSERT INTO evaluation_catalogs(version,"testId",instrumento,preguntas) VALUES (repeat('a',64),1,'GHQ28','[]');
+      INSERT INTO evaluation_attempts(id,"studentId","testId","testNombre","versionCatalogo") VALUES
+        ('00000000-0000-4000-8000-000000000001',1,1,'Sintético',repeat('a',64)),
+        ('00000000-0000-4000-8000-000000000002',1,1,'Sintético',repeat('a',64)),
+        ('00000000-0000-4000-8000-000000000003',2,1,'Sintético',repeat('a',64));
+      INSERT INTO resultados(estudiante,"testId","testNombre",respuestas,"attemptId") VALUES
+        ('B',1,'Sintético','{}','00000000-0000-4000-8000-000000000003');
+    `);
+    const before = await db.query<unknown[]>(
+      'SELECT * FROM evaluation_attempts ORDER BY id',
+    );
+    await expect(verifyMigrationSource(db)).resolves.toBe('fase6');
+    await expect(migrateDatabase(db)).resolves.toHaveLength(1);
+    expect(
+      await db.query('SELECT * FROM evaluation_attempts ORDER BY id'),
+    ).toEqual(before);
+    expect(
+      await db.query(
+        'SELECT * FROM evaluation_participations ORDER BY "studentId"',
+      ),
+    ).toEqual([
+      { studentId: 1, testId: 1, attemptId: null, conflicto: true },
+      {
+        studentId: 2,
+        testId: 1,
+        attemptId: '00000000-0000-4000-8000-000000000003',
+        conflicto: false,
+      },
+    ]);
+    expect(await db.query('SELECT * FROM evaluation_attempt_progress')).toEqual(
+      [],
+    );
+  });
+
   it.each([
-    ['heredado', 4],
-    ['fase4', 2],
-    ['fase5', 1],
+    ['heredado', 5],
+    ['fase4', 3],
+    ['fase5', 2],
+    ['fase6', 1],
     ['listo', 0],
   ] as const)(
     'restores a custom-format backup from %s without schema changes',
@@ -384,6 +429,7 @@ describe('PostgreSQL migrations (e2e)', () => {
       if (state === 'heredado') await legacy();
       else if (state === 'fase4') await migrateLegacyPhase(2);
       else if (state === 'fase5') await migrateLegacyPhase(3);
+      else if (state === 'fase6') await migrateLegacyPhase(4);
       else await migrateDatabase(db);
       await expect(verifyMigrationSource(db)).resolves.toBe(state);
       await addLegacyResult();

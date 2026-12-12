@@ -27,3 +27,7 @@ El sistema entrega puntuaciones informáticas y carece de diagnóstico clínico 
 La [matriz de riesgos](MATRIZ_RIESGOS.md) registra prioridades, evidencia y responsables propuestos. La revisión normativa en portales oficiales quedó limitada por la conectividad. Se mantiene la revisión jurídica e institucional antes de tratar datos reales.
 
 Por decisión del propietario, la Fase 8.3.6 queda aplazada. Pendientes expresos son los **ensayos funcionales de los nuevos envoltorios**, la **verificación del mecanismo de retorno íntegro de la configuración publicada** y su **publicación**. Se conserva la configuración y el servicio actuales. Estos pendientes no bloquean las fases documentales.
+
+## Condiciones para promover Fase 10
+
+Queda pendiente verificar en las consolas el control de promoción y la ventana sin escrituras, confirmar el respaldo y restauración de la base sintética actual y ejecutar la aceptación alojada. Consultar el [procedimiento coordinado](ACTUALIZACION_DEMO_FASE_10.md) y los [avisos residuales](AUDITORIA_DEPENDENCIAS_FASE_96.md#riesgos-residuales).

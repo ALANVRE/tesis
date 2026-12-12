@@ -61,7 +61,7 @@ function sessionViewer(request, config, now) {
   const expires = Number(expiry);
   if (parts.length === 3 && invite && Number.isSafeInteger(expires) &&
       expires > now && expires <= now + SESSION_SECONDS && expires <= invite.expires &&
-      equal(signed, signature(config, alias, expiry, invite.digest))) return alias;
+      equal(signed, signature(config, alias, expiry, invite.digest))) return { alias, expires };
   return undefined;
 }
 
@@ -226,8 +226,10 @@ export function createGateway({ env = process.env, now = () => Math.floor(Date.n
     const routes = query.getAll('route');
     const exit = query.get('exit') === '1';
     if (routes.length) {
-      const viewer = sessionViewer(request, config, now());
-      if (!viewer) {
+      const requestedAt = now();
+      const session = sessionViewer(request, config, requestedAt);
+      if (!session) {
+        response.setHeader('X-Demo-Session', 'expired');
         response.statusCode = 401;
         return response.end();
       }
@@ -236,7 +238,8 @@ export function createGateway({ env = process.env, now = () => Math.floor(Date.n
         return response.end();
       }
       query.delete('route');
-      return proxy(request, response, config, query, routes[0], viewer, fetchUpstream);
+      response.setHeader('X-Demo-Session-Seconds', String(session.expires - requestedAt));
+      return proxy(request, response, config, query, routes[0], session.alias, fetchUpstream);
     }
     if (request.method === 'POST') {
       if (exit) return setSession(response, '', 0);

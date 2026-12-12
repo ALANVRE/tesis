@@ -152,7 +152,7 @@ describe('AppController (e2e)', () => {
       } finally {
         await runner.release();
       }
-      expect(await migrationSource.runMigrations()).toHaveLength(4);
+      expect(await migrationSource.runMigrations()).toHaveLength(5);
       expect(await migrationSource.runMigrations()).toHaveLength(0);
     } finally {
       await migrationSource.destroy();
@@ -1797,5 +1797,495 @@ describe('AppController (e2e)', () => {
     expect(await source.getRepository(Pregunta).findBy({ testId })).toEqual([
       question,
     ]);
+  });
+  it.each([
+    ['CHASIDE', 98],
+    ['GHQ28', 28],
+  ])(
+    'resumes %s without replacing its timer or scoring engine',
+    async (type, count) => {
+      const api = request(server);
+      const administrator = await login(admin);
+      const owner = await source.getRepository(User).save({
+        nombre: 'Participante sintético ' + type,
+        email: 'workflow-' + type.toLowerCase() + '@example.test',
+        password: await hash(randomBytes(16).toString('hex'), 4),
+        rol: 'student',
+      });
+      const student = jwt.sign({ sub: owner.id });
+      const listed = await api
+        .get('/api/tests')
+        .auth(administrator, bearer)
+        .expect(200);
+      const { id: testId } = (
+        listed.body as Array<{ id: number; tipo: string }>
+      ).find(({ tipo }) => tipo === type)!;
+      await api
+        .post('/api/grupos/assignments')
+        .auth(administrator, bearer)
+        .send({ testId, estudianteIds: [owner.id] })
+        .expect(201);
+      const prior = process.env.EVALUATION_WORKFLOW;
+      process.env.EVALUATION_WORKFLOW = '1';
+      try {
+        const start = () =>
+          api
+            .post('/api/evaluaciones/intentos')
+            .auth(student, bearer)
+            .send({ testId })
+            .expect(201);
+        const started = await start();
+        const { id } = started.body as { id: string };
+        const path = '/api/evaluaciones/intentos/' + id;
+        const resume = () =>
+          api
+            .get(path + '/progreso')
+            .auth(student, bearer)
+            .expect(200);
+        const initial = await resume();
+        const { preguntas, versionCatalogo } = initial.body as {
+          preguntas: Array<{ id: number; opciones: string[] }>;
+          versionCatalogo: string;
+        };
+        expect(preguntas).toHaveLength(count);
+        expect(initial.body).toMatchObject({
+          instrumento: type,
+          venceEn: null,
+          revision: 0,
+        });
+        const answers = Object.fromEntries(
+          preguntas.map(({ id: question, opciones }) => [
+            question,
+            opciones[0],
+          ]),
+        );
+        await api
+          .put(path + '/progreso')
+          .auth(student, bearer)
+          .send({
+            revision: 0,
+            operacionId: randomUUID(),
+            cambios: answers,
+            ultimaPregunta: String(preguntas[count - 1].id),
+          })
+          .expect(200);
+        const repeated = await start();
+        expect(repeated.body).toEqual(started.body);
+        await resume().then(({ body }) =>
+          expect(body).toMatchObject({
+            respuestas: answers,
+            revision: 1,
+            ultimaPregunta: String(preguntas[count - 1].id),
+            versionCatalogo,
+          }),
+        );
+        const legacySubmit = () =>
+          api
+            .post('/api/resultados')
+            .auth(student, bearer)
+            .send({ attemptId: id, respuestas: answers });
+        await legacySubmit().expect(409);
+        const confirmed = await resume();
+        process.env.EVALUATION_WORKFLOW = '0';
+        await api
+          .get('/api/evaluaciones/disponibles')
+          .auth(student, bearer)
+          .expect(404);
+        await api.get('/api/tests/available').auth(student, bearer).expect(200);
+        await api
+          .post('/api/resultados/intentos')
+          .auth(student, bearer)
+          .send({ testId, versionCatalogo })
+          .expect(409);
+        await legacySubmit().expect(409);
+        expect(
+          await source.getRepository(Resultado).countBy({ attemptId: id }),
+        ).toBe(0);
+        process.env.EVALUATION_WORKFLOW = '1';
+        expect((await resume()).body).toEqual(confirmed.body);
+        const finish = (revision: number) =>
+          api
+            .post(path + '/finalizar')
+            .auth(student, bearer)
+            .send({ revision });
+        const updated = {
+          ...answers,
+          [preguntas[0].id]: preguntas[0].opciones[1],
+        };
+        const [written, finished] = await Promise.all([
+          api
+            .put(path + '/progreso')
+            .auth(student, bearer)
+            .send({
+              revision: 1,
+              operacionId: randomUUID(),
+              cambios: { [preguntas[0].id]: preguntas[0].opciones[1] },
+              ultimaPregunta: String(preguntas[0].id),
+            }),
+          finish(1),
+        ]);
+        expect([
+          [200, 409],
+          [409, 201],
+        ]).toContainEqual([written.status, finished.status]);
+        if (written.status === 200) await finish(2).expect(201);
+        const result = await source
+          .getRepository(Resultado)
+          .findOneByOrFail({ attemptId: id });
+        expect(result).toMatchObject({
+          tipo: type,
+          respuestas: written.status === 200 ? updated : answers,
+          resumenPersonalizado: null,
+        });
+        expect(result.perfilVocacional).not.toBeNull();
+      } finally {
+        if (prior === undefined) delete process.env.EVALUATION_WORKFLOW;
+        else process.env.EVALUATION_WORKFLOW = prior;
+      }
+    },
+  );
+
+  it('publishes a five-type questionnaire, resumes a revision and authorizes one new attempt', async () => {
+    const api = request(server);
+    const adminToken = await login(admin);
+    const owner = await login();
+    const other = await source.getRepository(User).save({
+      nombre: 'Segundo estudiante sintético',
+      email: 'segundo-workflow@example.test',
+      password: await hash(randomBytes(16).toString('hex'), 4),
+      rol: 'student',
+    });
+    const outsider = jwt.sign({ sub: other.id });
+    const kind = ['unica', 'multiple', 'binaria', 'likert', 'abierta'] as const;
+    const questions = kind.map((item, i) => ({
+      id: randomUUID(),
+      text: 'Pregunta sintética ' + i,
+      help: '',
+      kind: item,
+      required: item !== 'abierta',
+      options:
+        item === 'abierta'
+          ? []
+          : (item === 'binaria' ? ['Sí', 'No'] : ['Opción A', 'Opción B']).map(
+              (label, j) => ({
+                id: randomUUID(),
+                label,
+                points: j + 1,
+                ...(item === 'likert' ? { value: j + 1 } : {}),
+              }),
+            ),
+      maxSelection: item === 'multiple' ? 2 : null,
+      maxLength: item === 'abierta' ? 40 : null,
+    }));
+    const content = {
+      name: 'Cuestionario sintético',
+      description: '',
+      instructions: 'Responder en orden',
+      category: 'Prueba',
+      durationMinutes: 10,
+      scored: true,
+      questions,
+    };
+    const prior = process.env.EVALUATION_WORKFLOW;
+    process.env.EVALUATION_WORKFLOW = '1';
+    try {
+      const root = '/api/tests/personalizados';
+      await api
+        .post(root)
+        .auth(owner, bearer)
+        .send({ contenido: content })
+        .expect(403);
+      const created = (
+        await api
+          .post(root)
+          .auth(adminToken, bearer)
+          .send({ contenido: content })
+          .expect(201)
+      ).body as {
+        test: { id: number };
+        draft: { revision: string };
+      };
+      const testId = created.test.id;
+      const path = root + '/' + testId;
+      const assign = () =>
+        api
+          .post('/api/grupos/assignments')
+          .auth(adminToken, bearer)
+          .send({ testId, estudianteIds: [user.id] });
+      await assign().expect(400);
+      await api
+        .post(path + '/publicar')
+        .auth(adminToken, bearer)
+        .send({ revision: randomUUID() })
+        .expect(409);
+      await api
+        .post(path + '/publicar')
+        .auth(adminToken, bearer)
+        .send({ revision: created.draft.revision })
+        .expect(201);
+      await assign().expect(201);
+      const start = () =>
+        api
+          .post('/api/evaluaciones/intentos')
+          .auth(owner, bearer)
+          .send({ testId });
+      await start().expect(403);
+      await api
+        .patch(path + '/disponibilidad')
+        .auth(adminToken, bearer)
+        .send({ activo: true })
+        .expect(200);
+      const [one, two] = await Promise.all([
+        start().expect(201),
+        start().expect(201),
+      ]);
+      const { id } = one.body as { id: string };
+      expect(two.body).toMatchObject({ id });
+      const attempt = '/api/evaluaciones/intentos/' + id;
+      await api.get(attempt + '/progreso').expect(401);
+      await api
+        .get(attempt + '/progreso')
+        .auth(outsider, bearer)
+        .expect(404);
+      const answers = Object.fromEntries(
+        questions
+          .slice(0, 4)
+          .map((q) => [
+            q.id,
+            q.kind === 'multiple'
+              ? q.options.map((o) => o.id)
+              : q.options[0].id,
+          ]),
+      );
+      const operation = {
+        revision: 0,
+        operacionId: randomUUID(),
+        cambios: answers,
+        ultimaPregunta: questions[3].id,
+      };
+      const save = (payload: object) =>
+        api
+          .put(attempt + '/progreso')
+          .auth(owner, bearer)
+          .send(payload);
+      await save(operation)
+        .expect(200)
+        .expect(({ body }) =>
+          expect(body).toMatchObject({ revision: 1, respondidas: 4 }),
+        );
+      await save(operation).expect(200);
+      await save({ ...operation, operacionId: randomUUID() }).expect(409);
+      const resume = await api
+        .get(attempt + '/progreso')
+        .auth(owner, bearer)
+        .expect(200);
+      expect(resume.body).toMatchObject({
+        respuestas: answers,
+        ultimaPregunta: questions[3].id,
+        versionPublicada: 1,
+      });
+      expect(JSON.stringify(resume.body)).not.toContain('"points"');
+      const assignedPath = '/api/evaluaciones/disponibles';
+      await api
+        .get(assignedPath)
+        .auth(owner, bearer)
+        .expect(200)
+        .expect(({ body }) =>
+          expect(body).toEqual(
+            expect.arrayContaining([
+              expect.objectContaining({
+                id: testId,
+                estado: 'en_progreso',
+                respondidas: 4,
+              }),
+            ]),
+          ),
+        );
+      const group = await source.getRepository(Grupo).save({
+        nombre: 'Grupo sintético de continuidad',
+      });
+      await source.getRepository(User).update(user.id, { grupoId: group.id });
+      await api
+        .post('/api/grupos/assignments')
+        .auth(adminToken, bearer)
+        .send({ testId, grupoIds: [group.id] })
+        .expect(201);
+      const duplicated = await api
+        .get(assignedPath)
+        .auth(owner, bearer)
+        .expect(200);
+      expect(
+        (duplicated.body as Array<{ id: number }>).filter(
+          (item) => item.id === testId,
+        ),
+      ).toHaveLength(1);
+      const changes = await api
+        .post(path + '/borrador')
+        .auth(adminToken, bearer)
+        .expect(201);
+      const draftRevision = (changes.body as { draft: { revision: string } })
+        .draft.revision;
+      const edited = await api
+        .put(path + '/borrador')
+        .auth(adminToken, bearer)
+        .send({
+          revision: draftRevision,
+          contenido: {
+            ...content,
+            instructions: 'Instrucciones de la segunda versión',
+          },
+        })
+        .expect(200);
+      const publish = () =>
+        api
+          .post(path + '/publicar')
+          .auth(adminToken, bearer)
+          .send({
+            revision: (edited.body as { draft: { revision: string } }).draft
+              .revision,
+          });
+      const publications = await Promise.all([publish(), publish()]);
+      expect(publications.map(({ status }) => status).sort()).toEqual([
+        201, 409,
+      ]);
+      await api
+        .get(attempt + '/progreso')
+        .auth(owner, bearer)
+        .expect(200)
+        .expect(({ body }) =>
+          expect(body).toMatchObject({
+            versionPublicada: 1,
+            instrucciones: content.instructions,
+          }),
+        );
+      const [assignment] = await source
+        .getRepository(TestAssignment)
+        .findBy({ testId, estudianteId: user.id });
+      await api
+        .delete('/api/grupos/assignments/' + assignment.id)
+        .auth(adminToken, bearer)
+        .expect(200);
+      await save(operation).expect(200);
+      const groupAssignment = await source
+        .getRepository(TestAssignment)
+        .findOneByOrFail({ testId, grupoId: group.id });
+      await api
+        .delete('/api/grupos/assignments/' + groupAssignment.id)
+        .auth(adminToken, bearer)
+        .expect(200);
+      await save(operation).expect(403);
+      await api
+        .get(attempt + '/progreso')
+        .auth(owner, bearer)
+        .expect(403);
+      await assign().expect(201);
+      await start()
+        .expect(201)
+        .expect(({ body }) => expect(body).toMatchObject({ id }));
+      const finish = () =>
+        api
+          .post(attempt + '/finalizar')
+          .auth(owner, bearer)
+          .send({ revision: 1 });
+      const results = await Promise.all([
+        finish().expect(201),
+        finish().expect(201),
+      ]);
+      expect(results[0].body).toEqual(results[1].body);
+      expect(
+        await source.getRepository(Resultado).countBy({ attemptId: id }),
+      ).toBe(1);
+      expect(
+        await source.getRepository(Resultado).findOneBy({ attemptId: id }),
+      ).toMatchObject({
+        resumenPersonalizado: { puntuado: true, obtenido: 6, maximo: 9 },
+        perfilVocacional: null,
+      });
+      await save(operation).expect(409);
+      await start().expect(409);
+      await api
+        .get(assignedPath)
+        .auth(owner, bearer)
+        .expect(200)
+        .expect(({ body }) =>
+          expect(body).toEqual(
+            expect.arrayContaining([
+              expect.objectContaining({
+                id: testId,
+                estado: 'finalizado',
+                porcentaje: 100,
+                porcentajeRespuestas: 80,
+              }),
+            ]),
+          ),
+        );
+      const tracking = '/api/evaluaciones/seguimiento';
+      await api.get(tracking).auth(owner, bearer).expect(403);
+      const report = await api
+        .get(tracking + '?testId=' + testId)
+        .auth(adminToken, bearer)
+        .expect(200);
+      expect(report.body).toMatchObject({
+        totales: { evaluaciones: 1, finalizado: 1 },
+      });
+      expect(JSON.stringify(report.body)).not.toContain('"respuestas"');
+      const retry = tracking + '/' + user.id + '/' + testId + '/autorizar';
+      await api
+        .post(retry)
+        .auth(adminToken, bearer)
+        .send({ motivo: 'Ensayo de autorización individual' })
+        .expect(201);
+      await api
+        .post(retry)
+        .auth(adminToken, bearer)
+        .send({ motivo: 'Duplicada' })
+        .expect(409);
+      const [next, parallel] = await Promise.all([
+        start().expect(201),
+        start().expect(201),
+      ]);
+      expect(next.body).not.toMatchObject({ id });
+      expect(next.body).toMatchObject({ versionPublicada: 2 });
+      expect(parallel.body).toMatchObject(next.body as { id: string });
+      const retryId = (next.body as { id: string }).id;
+      await api
+        .post(attempt + '/finalizar')
+        .auth(owner, bearer)
+        .send({ revision: 1 })
+        .expect(201)
+        .expect(({ body }) => expect(body).toEqual(results[0].body));
+      await source.query(
+        `
+        UPDATE evaluation_attempts SET "iniciadoEn"=clock_timestamp()-interval '2 minutes',
+          "venceEn"=clock_timestamp()-interval '1 minute' WHERE id=$1
+      `,
+        [retryId],
+      );
+      await api
+        .put('/api/evaluaciones/intentos/' + retryId + '/progreso')
+        .auth(owner, bearer)
+        .send(operation)
+        .expect(409);
+      await api
+        .post('/api/evaluaciones/intentos/' + retryId + '/finalizar')
+        .auth(owner, bearer)
+        .send({ revision: 0 })
+        .expect(409);
+      await api
+        .get(assignedPath)
+        .auth(owner, bearer)
+        .expect(200)
+        .expect(({ body }) =>
+          expect(body).toEqual(
+            expect.arrayContaining([
+              expect.objectContaining({ id: testId, estado: 'agotado' }),
+            ]),
+          ),
+        );
+      expect(await source.getRepository(Resultado).countBy({ testId })).toBe(1);
+    } finally {
+      if (prior === undefined) delete process.env.EVALUATION_WORKFLOW;
+      else process.env.EVALUATION_WORKFLOW = prior;
+    }
   });
 });

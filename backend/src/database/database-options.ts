@@ -1,3 +1,4 @@
+import { QuestionnaireWorkflow1760000004000 } from './migrations/1760000004000-questionnaire-workflow';
 import { checkServerIdentity } from 'node:tls';
 import type { ConnectionOptions } from 'node:tls';
 import type { DataSourceOptions } from 'typeorm';
@@ -48,6 +49,7 @@ export function databaseOptions(): PostgreSqlOptions {
       EvaluationAttempts1760000001000,
       QuestionnairePublications1760000002000,
       PerformanceIndexes1760000003000,
+      QuestionnaireWorkflow1760000004000,
     ],
     synchronize: false,
     migrationsRun: false,

@@ -1,0 +1,469 @@
+{
+  "evaluation_attempts": {
+    "kind": "r",
+    "columns": [
+      {
+        "name": "id",
+        "type": "uuid",
+        "required": true,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "iniciadoEn",
+        "type": "timestamp with time zone",
+        "required": true,
+        "default": "clock_timestamp()",
+        "ownedSequence": false
+      },
+      {
+        "name": "studentId",
+        "type": "integer",
+        "required": true,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "testId",
+        "type": "integer",
+        "required": true,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "testNombre",
+        "type": "character varying(150)",
+        "required": true,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "venceEn",
+        "type": "timestamp with time zone",
+        "required": false,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "versionCatalogo",
+        "type": "character varying(64)",
+        "required": true,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "versionPublicada",
+        "type": "integer",
+        "required": false,
+        "default": null,
+        "ownedSequence": false
+      }
+    ],
+    "constraints": [
+      {
+        "definition": "CHECK (((\"venceEn\" IS NULL) OR (\"venceEn\" > \"iniciadoEn\")))",
+        "valid": true
+      },
+      {
+        "definition": "FOREIGN KEY (\"studentId\") REFERENCES users(id) ON DELETE RESTRICT",
+        "valid": true
+      },
+      {
+        "definition": "FOREIGN KEY (\"testId\") REFERENCES tests(id) ON DELETE RESTRICT",
+        "valid": true
+      },
+      {
+        "definition": "FOREIGN KEY (\"testId\", \"versionPublicada\") REFERENCES questionnaire_publications(\"testId\", numero) ON DELETE RESTRICT",
+        "valid": true
+      },
+      {
+        "definition": "FOREIGN KEY (\"versionCatalogo\", \"testId\") REFERENCES evaluation_catalogs(version, \"testId\") ON DELETE RESTRICT",
+        "valid": true
+      },
+      {
+        "definition": "PRIMARY KEY (id)",
+        "valid": true
+      },
+      {
+        "definition": "UNIQUE (id, \"studentId\", \"testId\")",
+        "valid": true
+      },
+      {
+        "definition": "UNIQUE (id, \"testId\")",
+        "valid": true
+      }
+    ],
+    "triggers": []
+  },
+  "evaluation_catalogs": {
+    "kind": "r",
+    "columns": [
+      {
+        "name": "instrumento",
+        "type": "character varying(30)",
+        "required": true,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "preguntas",
+        "type": "jsonb",
+        "required": true,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "testId",
+        "type": "integer",
+        "required": true,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "version",
+        "type": "character varying(64)",
+        "required": true,
+        "default": null,
+        "ownedSequence": false
+      }
+    ],
+    "constraints": [
+      {
+        "definition": "CHECK (((instrumento)::text = ANY (ARRAY['CHASIDE'::text, 'GHQ28'::text, 'PERSONALIZADO'::text])))",
+        "valid": true
+      },
+      {
+        "definition": "CHECK ((jsonb_typeof(preguntas) = 'array'::text))",
+        "valid": true
+      },
+      {
+        "definition": "CHECK (((version)::text ~ '^[a-f0-9]{64}$'::text))",
+        "valid": true
+      },
+      {
+        "definition": "PRIMARY KEY (version)",
+        "valid": true
+      },
+      {
+        "definition": "UNIQUE (version, \"testId\")",
+        "valid": true
+      }
+    ],
+    "triggers": [
+      {
+        "definition": "CREATE TRIGGER protect_evaluation_catalog_rows BEFORE DELETE OR UPDATE ON public.evaluation_catalogs FOR EACH ROW EXECUTE FUNCTION protect_evaluation_catalog()",
+        "enabled": "O",
+        "source": "\n      BEGIN\n        RAISE EXCEPTION 'El catálogo histórico es inmutable';\n      END;\n"
+      },
+      {
+        "definition": "CREATE TRIGGER protect_evaluation_catalog_truncate BEFORE TRUNCATE ON public.evaluation_catalogs FOR EACH STATEMENT EXECUTE FUNCTION protect_evaluation_catalog()",
+        "enabled": "O",
+        "source": "\n      BEGIN\n        RAISE EXCEPTION 'El catálogo histórico es inmutable';\n      END;\n"
+      }
+    ]
+  },
+  "resultados": {
+    "kind": "r",
+    "columns": [
+      {
+        "name": "attemptId",
+        "type": "uuid",
+        "required": false,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "estudiante",
+        "type": "character varying(150)",
+        "required": true,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "fechaFinalizacion",
+        "type": "timestamp without time zone",
+        "required": true,
+        "default": "now()",
+        "ownedSequence": false
+      },
+      {
+        "name": "id",
+        "type": "integer",
+        "required": true,
+        "default": "sequence",
+        "ownedSequence": true
+      },
+      {
+        "name": "perfilVocacional",
+        "type": "json",
+        "required": false,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "respuestas",
+        "type": "json",
+        "required": true,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "resumenPersonalizado",
+        "type": "jsonb",
+        "required": false,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "testId",
+        "type": "integer",
+        "required": true,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "testNombre",
+        "type": "character varying(150)",
+        "required": true,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "tipo",
+        "type": "character varying(30)",
+        "required": false,
+        "default": null,
+        "ownedSequence": false
+      }
+    ],
+    "constraints": [
+      {
+        "definition": "FOREIGN KEY (\"attemptId\", \"testId\") REFERENCES evaluation_attempts(id, \"testId\") ON DELETE RESTRICT",
+        "valid": true
+      },
+      {
+        "definition": "PRIMARY KEY (id)",
+        "valid": true
+      },
+      {
+        "definition": "UNIQUE (\"attemptId\")",
+        "valid": true
+      }
+    ],
+    "triggers": []
+  },
+  "evaluation_participations": {
+    "kind": "r",
+    "columns": [
+      {
+        "name": "attemptId",
+        "type": "uuid",
+        "required": false,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "conflicto",
+        "type": "boolean",
+        "required": true,
+        "default": "false",
+        "ownedSequence": false
+      },
+      {
+        "name": "studentId",
+        "type": "integer",
+        "required": true,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "testId",
+        "type": "integer",
+        "required": true,
+        "default": null,
+        "ownedSequence": false
+      }
+    ],
+    "constraints": [
+      {
+        "definition": "CHECK (((NOT conflicto) OR (\"attemptId\" IS NULL)))",
+        "valid": true
+      },
+      {
+        "definition": "FOREIGN KEY (\"attemptId\", \"studentId\", \"testId\") REFERENCES evaluation_attempts(id, \"studentId\", \"testId\")",
+        "valid": true
+      },
+      {
+        "definition": "FOREIGN KEY (\"studentId\") REFERENCES users(id) ON DELETE RESTRICT",
+        "valid": true
+      },
+      {
+        "definition": "FOREIGN KEY (\"testId\") REFERENCES tests(id) ON DELETE RESTRICT",
+        "valid": true
+      },
+      {
+        "definition": "PRIMARY KEY (\"studentId\", \"testId\")",
+        "valid": true
+      }
+    ],
+    "triggers": []
+  },
+  "evaluation_attempt_progress": {
+    "kind": "r",
+    "columns": [
+      {
+        "name": "actualizadoEn",
+        "type": "timestamp with time zone",
+        "required": true,
+        "default": "clock_timestamp()",
+        "ownedSequence": false
+      },
+      {
+        "name": "attemptId",
+        "type": "uuid",
+        "required": true,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "huellaOperacion",
+        "type": "text",
+        "required": false,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "operacionId",
+        "type": "uuid",
+        "required": false,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "respuestas",
+        "type": "jsonb",
+        "required": true,
+        "default": "'{}'::jsonb",
+        "ownedSequence": false
+      },
+      {
+        "name": "revision",
+        "type": "integer",
+        "required": true,
+        "default": "0",
+        "ownedSequence": false
+      },
+      {
+        "name": "ultimaPregunta",
+        "type": "text",
+        "required": false,
+        "default": null,
+        "ownedSequence": false
+      }
+    ],
+    "constraints": [
+      {
+        "definition": "CHECK ((jsonb_typeof(respuestas) = 'object'::text))",
+        "valid": true
+      },
+      {
+        "definition": "CHECK (((\"operacionId\" IS NULL) = (\"huellaOperacion\" IS NULL)))",
+        "valid": true
+      },
+      {
+        "definition": "CHECK ((revision >= 0))",
+        "valid": true
+      },
+      {
+        "definition": "FOREIGN KEY (\"attemptId\") REFERENCES evaluation_attempts(id) ON DELETE RESTRICT",
+        "valid": true
+      },
+      {
+        "definition": "PRIMARY KEY (\"attemptId\")",
+        "valid": true
+      }
+    ],
+    "triggers": []
+  },
+  "evaluation_retry_authorizations": {
+    "kind": "r",
+    "columns": [
+      {
+        "name": "adminId",
+        "type": "integer",
+        "required": true,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "autorizadoEn",
+        "type": "timestamp with time zone",
+        "required": true,
+        "default": "clock_timestamp()",
+        "ownedSequence": false
+      },
+      {
+        "name": "consumidoPor",
+        "type": "uuid",
+        "required": false,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "id",
+        "type": "uuid",
+        "required": true,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "motivo",
+        "type": "text",
+        "required": true,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "studentId",
+        "type": "integer",
+        "required": true,
+        "default": null,
+        "ownedSequence": false
+      },
+      {
+        "name": "testId",
+        "type": "integer",
+        "required": true,
+        "default": null,
+        "ownedSequence": false
+      }
+    ],
+    "constraints": [
+      {
+        "definition": "CHECK (((char_length(btrim(motivo)) >= 1) AND (char_length(btrim(motivo)) <= 500)))",
+        "valid": true
+      },
+      {
+        "definition": "FOREIGN KEY (\"adminId\") REFERENCES users(id) ON DELETE RESTRICT",
+        "valid": true
+      },
+      {
+        "definition": "FOREIGN KEY (\"consumidoPor\", \"studentId\", \"testId\") REFERENCES evaluation_attempts(id, \"studentId\", \"testId\")",
+        "valid": true
+      },
+      {
+        "definition": "FOREIGN KEY (\"studentId\", \"testId\") REFERENCES evaluation_participations(\"studentId\", \"testId\")",
+        "valid": true
+      },
+      {
+        "definition": "PRIMARY KEY (id)",
+        "valid": true
+      },
+      {
+        "definition": "UNIQUE (\"consumidoPor\")",
+        "valid": true
+      }
+    ],
+    "triggers": []
+  }
+}

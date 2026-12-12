@@ -185,6 +185,15 @@ export class GruposService implements OnModuleInit {
       });
       if (!test) throw new NotFoundException('El cuestionario no existe');
       if (
+        test.tipo === 'PERSONALIZADO' &&
+        (test.versionPublicada === null ||
+          process.env.EVALUATION_WORKFLOW !== '1')
+      ) {
+        throw new BadRequestException(
+          'Solo se pueden asignar cuestionarios personalizados publicados y habilitados.',
+        );
+      }
+      if (
         groups.length &&
         (await manager.countBy(Grupo, { id: In(groups) })) !== groups.length
       ) {

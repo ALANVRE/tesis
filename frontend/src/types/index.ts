@@ -10,6 +10,7 @@ export interface Test {
   instrucciones?: string | null;
   versionPublicada?: number | null;
   versionFecha?: string | null;
+  fechaCreacion?: string;
 }
 
 export type NuevoTest = Omit<Test, 'id' | 'completado'>;
@@ -43,6 +44,7 @@ export interface ResultadoData {
   testNombre: string;
   fechaFinalizacion: string;
   tipo?: string;
+  resumenPersonalizado?: { puntuado: boolean; obtenido: number | null; maximo: number | null } | null;
   perfilVocacional?: Perfil[] | GHQ28Result;
   versionPublicada?: number | null;
 }

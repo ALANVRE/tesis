@@ -1,3 +1,4 @@
+import { EvaluationWorkflow } from '../evaluaciones/workflow.service';
 import { EvaluationAttemptsService } from './evaluation-attempts.service';
 import { Test } from '@nestjs/testing';
 import { ResultadosController } from './resultados.controller';
@@ -14,6 +15,7 @@ describe('ResultadosController', () => {
       providers: [
         { provide: ResultadosService, useValue: service },
         { provide: EvaluationAttemptsService, useValue: {} },
+        { provide: EvaluationWorkflow, useValue: {} },
       ],
     }).compile();
 

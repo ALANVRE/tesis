@@ -78,3 +78,7 @@ Intentos de consulta desde Codex Cloud el **7 de diciembre de 2026, hora de Ecua
 - Superintendencia de Protección de Datos Personales. Consultar el catálogo vigente y sus disposiciones sobre gestión de riesgos y evaluación de impacto, incidentes, transferencias y obligaciones del responsable o encargado. [Normativa de la SPDP](https://spdp.gob.ec/normativa/)
 
 Las limitaciones de consulta y la revisión jurídica pendiente se trasladan a la [gestión de incidentes](GESTION_INCIDENTES.md) y al [checklist de producción](CHECKLIST_PRODUCCION.md).
+
+## Demostración y Fase 10
+
+El flujo distingue expiración de JWT y de invitación. En ambos casos se elimina la sesión de la aplicación y se navega al inicio. La página se oculta antes de entrar a la caché de navegación y se recarga si el navegador la recupera desde ese estado. Las respuestas confirmadas siguen protegidas por JWT, propiedad y asignación vigente. Consultar la [auditoría de dependencias](AUDITORIA_DEPENDENCIAS_FASE_96.md) y las [condiciones de retorno](ACTUALIZACION_DEMO_FASE_10.md).

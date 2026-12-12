@@ -7,6 +7,7 @@ interface TestContextType {
   tests: Test[];
   loading: boolean;
   loadError: boolean;
+  recargarTests: () => void;
   getTestById: (id: number) => Test | undefined;
   actualizarTest: (test: Test) => void;
   iniciarEvaluacion: (testId: number, versionCatalogo: string, versionPublicada: number | null) => Promise<string>;
@@ -20,6 +21,8 @@ export const TestProvider = ({ children, role, enabled }: {
   role: 'admin' | 'student';
   enabled: boolean;
 }) => {
+  const [version, setVersion] = useState(0);
+  const recargarTests = () => setVersion((current) => current + 1);
   const [tests, setTests] = useState<Test[]>([]);
 
   const [loading, setLoading] = useState(enabled);
@@ -40,7 +43,7 @@ export const TestProvider = ({ children, role, enabled }: {
         if (!controller.signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [role, enabled]);
+  }, [role, enabled, version]);
 
   const getTestById = (id: number) => tests.find(t => t.id === id);
 
@@ -64,7 +67,7 @@ export const TestProvider = ({ children, role, enabled }: {
   };
 
   return (
-    <TestContext.Provider value={{ tests, loading, loadError, getTestById, actualizarTest, iniciarEvaluacion, finalizarEvaluacion }}>
+    <TestContext.Provider value={{ tests, loading, loadError, recargarTests, getTestById, actualizarTest, iniciarEvaluacion, finalizarEvaluacion }}>
       {children}
     </TestContext.Provider>
   );

@@ -97,3 +97,15 @@ Evite compartir credenciales, respuestas o capturas de una evaluación real. Cua
 | Reintento | Envío del mismo intento mientras sigue abierto en el navegador. |
 
 [Manual del administrador](MANUAL_ADMINISTRADOR.md) · [Índice del proyecto](../README.md)
+
+## Guardado y reanudación en Fase 10
+
+Este recorrido requiere la activación de [Fase 10](FASE_10_CUESTIONARIOS.md). Solo verás evaluaciones con acceso vigente.
+
+- **Pendiente** permite iniciar. **En progreso** permite volver a las respuestas confirmadas y a la última pregunta. **Finalizado** muestra el estado de entrega. **Tiempo agotado** indica que ya venció el plazo del intento.
+- Contesta las preguntas y revisa el estado del guardado. Usa **Guardar y salir** para esperar la confirmación antes de volver al panel. Después puedes iniciar sesión en otro navegador y continuar desde el avance confirmado.
+- Si se interrumpe la conexión o expira la sesión, los cambios que todavía estén en memoria pueden perderse. Conserva abierta la pantalla mientras puedas, recupera el acceso y comprueba el último punto guardado. Si otro dispositivo guardó una revisión posterior, usa el control de recuperación antes de continuar.
+- Revisa las preguntas obligatorias y confirma la entrega. Tras el envío verás el comprobante de finalización. Si el administrador autoriza otro intento, la tarjeta permitirá iniciar uno nuevo sin alterar el anterior.
+- Si una asignación fue retirada o el cuestionario está temporalmente desactivado, consulta al administrador. Este portal conserva las restricciones existentes de consulta de resultados y de diagnóstico.
+
+En Fase 10, si una respuesta está pendiente, Atrás, Adelante y los controles de salida muestran una advertencia. Chromium advierte también ante recarga o cierre cuando admite el aviso nativo. Si vence la invitación, vuelve a ingresar con una vigente y autentícate otra vez. Cuando vence la sesión de la aplicación, vuelve a iniciar sesión. En ambos casos la evaluación recupera únicamente el progreso confirmado.

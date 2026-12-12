@@ -158,3 +158,9 @@ Los ID son ilustrativos. En un ensayo desechable, sustituirlos por los registros
 | `GET /api/gestion/resumen` | JWT admin. |
 
 [Arquitectura](ARQUITECTURA.md) · [Reglas de negocio](REGLAS_DE_NEGOCIO.md) · [Matriz histórica de seguridad](../backend/SEGURIDAD.md)
+
+## API de cuestionarios y continuidad de Fase 10
+
+Consulta [las rutas, permisos y respuestas de Fase 10](FASE_10_CUESTIONARIOS.md#api-de-fase-10), disponibles con la configuración explícita del candidato.
+
+La pasarela de demostración devuelve HTTP 401 con `X-Demo-Session: expired` cuando falta una invitación vigente. En una solicitud autorizada añade `X-Demo-Session-Seconds`, con los segundos restantes de la sesión. La autorización continúa comprobándose en el servidor. El frontend usa los encabezados para cerrar la vista cuando corresponda. La ruta heredada de entrega devuelve 409 si el intento requiere la revisión confirmada del flujo nuevo.

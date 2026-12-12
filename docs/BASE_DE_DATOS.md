@@ -83,3 +83,7 @@ Los resultados anteriores conservan nombres y puntuaciones. `attemptId=NULL` los
 4. `PerformanceIndexes1760000003000` incorpora cuatro índices de rendimiento.
 
 El entorno privado de referencia tiene las cuatro migraciones y cero pendientes. El arranque verifica estructura e historial. [Manual técnico](MANUAL_TECNICO.md) · [Bitácora de migraciones](../backend/BASE_DATOS_MIGRACIONES.md)
+
+## Validación y retorno de Fase 10
+
+El [modelo ampliado](FASE_10_CUESTIONARIOS.md#datos-y-migración) describe las nuevas relaciones, el progreso y las autorizaciones. El retorno suspendiendo el flujo nuevo conserva las cinco migraciones y, en participaciones gestionadas, bloquea las escrituras heredadas. Los resultados históricos que carecen de identificador de intento conservan esa condición.

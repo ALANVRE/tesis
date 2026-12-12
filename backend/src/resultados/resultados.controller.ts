@@ -1,3 +1,4 @@
+import { EvaluationWorkflow } from '../evaluaciones/workflow.service';
 import {
   Controller,
   Get,
@@ -21,11 +22,15 @@ export class ResultadosController {
   constructor(
     private readonly resultadosService: ResultadosService,
     private readonly attempts: EvaluationAttemptsService,
+    private readonly workflow: EvaluationWorkflow,
   ) {}
 
   @Roles(['student'])
   @Post('intentos')
   start(@Body() dto: StartAttemptDto, @CurrentUser() user: User) {
+    if (process.env.EVALUATION_WORKFLOW === '1') {
+      return this.workflow.start(dto.testId, user, dto);
+    }
     return this.attempts.start(dto, user);
   }
 
@@ -35,12 +40,18 @@ export class ResultadosController {
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @CurrentUser() user: User,
   ) {
+    if (process.env.EVALUATION_WORKFLOW === '1') {
+      return this.workflow.status(id, user);
+    }
     return this.attempts.find(id, user);
   }
 
   @Roles(['student'])
   @Post()
   create(@Body() dto: CreateResultadoDto, @CurrentUser() user: User) {
+    if (process.env.EVALUATION_WORKFLOW === '1') {
+      return this.workflow.finish(dto.attemptId, user, null, dto.respuestas);
+    }
     return this.attempts.submit(dto, user);
   }
 

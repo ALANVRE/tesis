@@ -29,8 +29,8 @@ describe('TestsService', () => {
       activeTests,
     );
     expect(tests.query).toHaveBeenCalledWith(
-      expect.stringContaining('WHERE t.activo AND EXISTS'),
-      [7, 5],
+      expect.stringContaining('WHERE t.activo'),
+      [7, 5, false],
     );
   });
 
@@ -44,7 +44,11 @@ describe('TestsService', () => {
         status: 403,
       },
     );
-    expect(tests.query).toHaveBeenLastCalledWith(expect.any(String), [7, null]);
+    expect(tests.query).toHaveBeenLastCalledWith(expect.any(String), [
+      7,
+      null,
+      false,
+    ]);
   });
 
   it('toggles and persists the active status of an existing test', async () => {

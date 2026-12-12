@@ -4,12 +4,15 @@ import { NavLink, useNavigate, useOutletContext } from 'react-router-dom';
 import { clearSession } from '../services/session';
 import { Brand, Icon } from './Interface';
 
+import { workflowEnabled } from '../evaluations/model';
+
 const navigation = [
   ['/dashboard', 'Inicio', 'inicio'],
   ['/estudiantes', 'Estudiantes', 'personas'],
   ['/grupos', 'Grupos', 'grupo'],
   ['/cuestionarios', 'Cuestionarios', 'libro'],
   ['/banco-preguntas', 'Banco de preguntas', 'preguntas'],
+  ...(workflowEnabled ? [['/seguimiento', 'Seguimiento', 'grafica'] as const] : []),
   ['/asignaciones', 'Asignaciones', 'asignar'],
   ['/resultados', 'Resultados y reportes', 'grafica'],
   ['/perfil', 'Perfil', 'perfil'],

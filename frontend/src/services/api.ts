@@ -13,14 +13,33 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+let invitationTimer: number | undefined;
+
+function leavePrivateSession() {
+  clearSession();
+  const root = document.getElementById('root');
+  if (root) root.hidden = true;
+  window.location.replace('/');
+}
+
 api.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    const remaining = Number(response.headers['x-demo-session-seconds']);
+    if (Number.isInteger(remaining) && remaining > 0 && remaining <= 3600) {
+      window.clearTimeout(invitationTimer);
+      invitationTimer = window.setTimeout(leavePrivateSession, remaining * 1000);
+    }
+    return response;
+  },
   (error: unknown) => {
     if (axios.isAxiosError(error) && error.response?.status === 401) {
       const token = getToken();
-      if (token && error.config?.headers.get('Authorization') === `Bearer ${token}`) {
-        clearSession();
-        window.location.replace('/');
+      if (
+        error.response.headers['x-demo-session'] === 'expired' ||
+        (token && error.config?.headers.get('Authorization') === `Bearer ${token}`)
+      ) {
+        window.clearTimeout(invitationTimer);
+        leavePrivateSession();
       }
     }
     return Promise.reject(error);

@@ -564,7 +564,7 @@ export function Asignaciones() {
             }}
           >
             <option value="">Seleccionar</option>
-            {tests.map((t) => (
+            {tests.filter((t) => t.tipo !== 'PERSONALIZADO' || !!t.versionPublicada).map((t) => (
               <option key={t.id} value={t.id}>
                 {t.nombre}
               </option>

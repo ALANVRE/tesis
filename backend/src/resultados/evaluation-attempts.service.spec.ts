@@ -75,6 +75,7 @@ describe('EvaluationAttemptsService', () => {
     execute: jest.fn(),
   };
   const manager = {
+    query: jest.fn().mockResolvedValue([{ present: false }]),
     findBy: jest.fn(),
     findOne: jest.fn(),
     findOneBy: jest.fn(),
@@ -195,8 +196,11 @@ describe('EvaluationAttemptsService', () => {
     ).resolves.toEqual({ id: 9 });
     expect(manager.findOne).toHaveBeenCalledWith(EvaluationAttempt, {
       where: { id: attempt.id, studentId: student.id },
-      lock: { mode: 'pessimistic_write' },
     });
+    expect(manager.query).toHaveBeenCalledWith(
+      'SELECT pg_advisory_xact_lock($1,$2)',
+      [student.id, test.id],
+    );
     expect(manager.save).not.toHaveBeenCalled();
   });
 

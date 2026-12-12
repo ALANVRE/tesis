@@ -15,7 +15,7 @@ export class EvaluationCatalog {
   testId: number;
 
   @Column({ type: 'varchar', length: 30 })
-  instrumento: 'CHASIDE' | 'GHQ28';
+  instrumento: 'CHASIDE' | 'GHQ28' | 'PERSONALIZADO';
 
   @Column({ type: 'jsonb' })
   preguntas: SnapshotQuestion[];

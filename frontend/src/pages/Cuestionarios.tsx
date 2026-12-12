@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { AdminLayout } from '../components/AdminLayout';
 import { Empty, Icon, Notice, PageTitle } from '../components/Interface';
+import { workflowEnabled } from '../evaluations/model';
 import { useTests } from '../context/TestContext';
 
 export function Cuestionarios({ bank = false }: { bank?: boolean }) {
@@ -20,6 +21,7 @@ export function Cuestionarios({ bank = false }: { bank?: boolean }) {
             : 'Consulta las versiones vigentes y gestiona los cambios mediante borradores.'
         }
       />
+      {workflowEnabled && !bank && <Link className="button button-primary mb-4" to="/cuestionarios/nuevo">+ Nuevo cuestionario</Link>}
       <label className="field mb-5 max-w-sm">
         <span>Buscar instrumento</span>
         <input className="input" value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -53,9 +55,12 @@ export function Cuestionarios({ bank = false }: { bank?: boolean }) {
                 {test.tiempo}
               </span>
               <span className="pill neutral">
-                {test.versionPublicada ? `Versión ${test.versionPublicada}` : 'Versión inicial'}
+                {test.versionPublicada ? `Versión ${test.versionPublicada}` : test.tipo === 'PERSONALIZADO' ? 'Borrador' : 'Versión inicial'}
               </span>
             </div>
+            {workflowEnabled && test.tipo === 'PERSONALIZADO' && (
+              <Link className="button button-primary mt-4" to={'/cuestionarios/personalizados/' + test.id}>Ver y editar</Link>
+            )}
             {(test.tipo === 'CHASIDE' || test.tipo === 'GHQ28') && (
               <div className="actions mt-5">
                 <Link

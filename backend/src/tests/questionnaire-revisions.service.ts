@@ -27,7 +27,7 @@ export function isProtectedInstrument(type: string): boolean {
 }
 
 export function assertUnpublishedAccess(type: string) {
-  if (isProtectedInstrument(type)) {
+  if (isProtectedInstrument(type) || type === 'PERSONALIZADO') {
     throw new ConflictException(
       'Usa el editor de borradores y publicación de cuestionarios.',
     );

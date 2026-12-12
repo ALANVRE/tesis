@@ -31,7 +31,11 @@ function ResultDetail({ result }: { result: ResultadoData }) {
       <p className="quiet mt-2">
         {result.estudiante} · {date(result.fechaFinalizacion)} · {version(result)}
       </p>
-      {!profile ? (
+      {result.resumenPersonalizado ? (
+        <p className="mt-3">{result.resumenPersonalizado.puntuado
+          ? `Puntaje: ${result.resumenPersonalizado.obtenido} / ${result.resumenPersonalizado.maximo}`
+          : 'Cuestionario sin puntuación.'}</p>
+      ) : !profile ? (
         <p className="quiet mt-3">No hay puntuaciones registradas.</p>
       ) : Array.isArray(profile) ? (
         <div className="table-wrap mt-4">
@@ -109,7 +113,8 @@ function exportSpreadsheet(rows: ResultadoData[]) {
     columns,
     ...rows.map((result) => {
       const content = result.perfilVocacional;
-      const score = !content
+      const custom = result.resumenPersonalizado;
+      const score = custom ? (custom.puntuado ? `${custom.obtenido} / ${custom.maximo}` : 'Sin puntuación') : !content
         ? ''
         : Array.isArray(content)
           ? content
@@ -256,6 +261,7 @@ export function Resultados() {
               <option value="">Todos</option>
               <option value="CHASIDE">CHASIDE</option>
               <option value="GHQ28">GHQ-28</option>
+              <option value="PERSONALIZADO">Personalizado</option>
             </select>
           </label>
           <label className="field">

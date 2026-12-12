@@ -138,3 +138,18 @@ Cuando termine, pulse **Cerrar sesión** y compruebe que vuelve a **Iniciar sesi
 | Resultado histórico | Registro conservado con sus puntuaciones originales. Puede preceder al registro de intentos. |
 
 [Manual del estudiante](MANUAL_ESTUDIANTE.md) · [Índice del proyecto](../README.md)
+
+## Cuestionarios personalizados y seguimiento
+
+Este recorrido requiere la activación coordinada de [Fase 10](FASE_10_CUESTIONARIOS.md).
+
+1. En **Cuestionarios**, abre el constructor de personalizados. Completa el título, las instrucciones y los campos de configuración. Si necesitas un vencimiento, define la duración en minutos.
+2. Agrega selección única, selección múltiple, escala Likert, Sí/No o respuesta abierta. Configura obligatoriedad, opciones y puntuaciones aplicables. Usa los controles de orden para subir o bajar la pregunta con teclado y duplica preguntas cuando corresponda.
+3. Guarda el borrador y comprueba en la vista previa lo que verá el estudiante. Si hay otra publicación, consulta la versión utilizada para comparar el contenido. Ante un mensaje de revisión desactualizada, recarga antes de hacer más cambios.
+4. Publica el borrador y activa el cuestionario. Después, crea una asignación directa o grupal en **Asignaciones**. La desactivación o el retiro de acceso impide guardar y finalizar durante la restricción; se conserva el historial.
+5. En **Seguimiento**, filtra por identificadores de estudiante, grupo o cuestionario, estado y fechas. Consulta las cantidades, el progreso y el historial de intentos por participación. **Resultados** muestra el resumen de puntuación cuando el cuestionario calcula puntos.
+6. Si un intento terminó o se agotó, puedes autorizar uno nuevo desde el historial explicando el motivo. La autorización se usa una sola vez y el resultado anterior se conserva. Si hay un conflicto histórico, revisa los intentos listados antes de seleccionar el que corresponde.
+
+Los controles de publicación de CHASIDE y GHQ-28 conservan sus restricciones institucionales. Usa exclusivamente registros ficticios en la demostración.
+
+Durante un retorno compatible, las participaciones ya gestionadas conservan su historial y quedan en pausa para escritura por las rutas antiguas. Consulta el [procedimiento de actualización y retorno](ACTUALIZACION_DEMO_FASE_10.md#retorno-con-cinco-migraciones).

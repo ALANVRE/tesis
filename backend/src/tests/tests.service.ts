@@ -131,11 +131,16 @@ export class TestsService implements OnModuleInit {
 
   findAvailable(student: Pick<User, 'id' | 'grupoId'>) {
     return this.testsRepository.query<Test[]>(
-      `SELECT t.* FROM tests t WHERE t.activo AND EXISTS (
+      `SELECT t.* FROM tests t WHERE t.activo
+        AND (t.tipo <> 'PERSONALIZADO' OR ($3::boolean AND t."versionPublicada" IS NOT NULL)) AND EXISTS (
         SELECT 1 FROM test_assignments a WHERE a."testId" = t.id
           AND (a."estudianteId" = $1 OR a."grupoId" = $2)
       ) ORDER BY t.id`,
-      [student.id, student.grupoId || null],
+      [
+        student.id,
+        student.grupoId || null,
+        process.env.EVALUATION_WORKFLOW === '1',
+      ],
     );
   }
 
@@ -163,7 +168,13 @@ export class TestsService implements OnModuleInit {
       select: { id: true, grupoId: true },
       lock,
     });
-    if (!test || !owner)
+    if (
+      !test ||
+      !owner ||
+      (test.tipo === 'PERSONALIZADO' &&
+        (test.versionPublicada === null ||
+          process.env.EVALUATION_WORKFLOW !== '1'))
+    )
       throw new ForbiddenException('Evaluación no disponible');
     const assignment = await manager.findOne(TestAssignment, {
       where: this.assignmentRecipients(owner).map((recipient) => ({

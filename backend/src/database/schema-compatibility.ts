@@ -1,3 +1,4 @@
+import workflowContract from './workflow-schema.pg17.json';
 import type { EntityManager, QueryRunner } from 'typeorm';
 import contract from './schema-contract.pg17.json';
 import questionnaireContract from './questionnaire-schema.pg17.json';
@@ -6,7 +7,13 @@ import type { SchemaShape, TableShape } from './schema-inspection';
 import { phase6Indexes } from './migrations/1760000003000-performance-indexes';
 
 type Reader = Pick<EntityManager, 'query'> | Pick<QueryRunner, 'query'>;
-export type SchemaState = 'vacio' | 'heredado' | 'fase4' | 'fase5' | 'listo';
+export type SchemaState =
+  | 'vacio'
+  | 'heredado'
+  | 'fase4'
+  | 'fase5'
+  | 'fase6'
+  | 'listo';
 
 const baseline = { name: 'Baseline1760000000000', timestamp: '1760000000000' };
 const attempts = {
@@ -24,8 +31,13 @@ const performance = {
   name: 'PerformanceIndexes1760000003000',
   timestamp: '1760000003000',
 };
+const latest: SchemaShape = { ...current, ...workflowContract };
+const workflow = {
+  name: 'QuestionnaireWorkflow1760000004000',
+  timestamp: '1760000004000',
+};
 const knownTables = new Set(
-  Object.keys(current).map((name) => name.toLowerCase()),
+  Object.keys(latest).map((name) => name.toLowerCase()),
 );
 // PostgreSQL 17.12 can move this binary varchar-to-text array cast onto its
 // two elements when re-parsing the pg_dump definition.
@@ -109,16 +121,14 @@ export async function checkDatabaseSchema(
         'SELECT name, timestamp::text AS timestamp FROM public.migrations ORDER BY id',
       )) as Array<typeof baseline>)
     : [];
-  const allApplied = isSame(history, [
-    baseline,
-    attempts,
-    publications,
-    performance,
-  ]);
+  const phase6History = [baseline, attempts, publications, performance];
+  const allApplied = isSame(history, [...phase6History, workflow]);
+  const phase6Applied = isSame(history, phase6History);
   const phase5Applied = isSame(history, [baseline, attempts, publications]);
   const phase4Applied = isSame(history, [baseline, attempts]);
   if (
     !allApplied &&
+    !phase6Applied &&
     !phase5Applied &&
     !phase4Applied &&
     !isSame(history, []) &&
@@ -132,8 +142,13 @@ export async function checkDatabaseSchema(
   const relevant = Object.keys(tables).filter((name) => name !== 'migrations');
   if (relevant.length === 0 && history.length === 0) return 'vacio';
 
-  const expected =
-    allApplied || phase5Applied ? current : phase4Applied ? phase4 : legacy;
+  const expected = allApplied
+    ? latest
+    : phase6Applied || phase5Applied
+      ? current
+      : phase4Applied
+        ? phase4
+        : legacy;
   const problems = Object.entries(expected).flatMap(([name, shape]) =>
     describeDifference(name, tables[name], shape),
   );
@@ -151,15 +166,26 @@ export async function checkDatabaseSchema(
     throw new SchemaCompatibilityError(
       `Esquema incompatible. ${problems.join('. ')}`,
     );
-  if (allApplied) {
-    await checkPerformanceIndexes(reader);
-    return 'listo';
+  if (allApplied || phase6Applied) {
+    await checkPerformanceIndexes(reader, allApplied);
+    return allApplied ? 'listo' : 'fase6';
   }
   return phase5Applied ? 'fase5' : phase4Applied ? 'fase4' : 'heredado';
 }
 
-async function checkPerformanceIndexes(reader: Reader): Promise<void> {
-  const names = Object.keys(phase6Indexes) as Array<keyof typeof phase6Indexes>;
+async function checkPerformanceIndexes(
+  reader: Reader,
+  withWorkflow: boolean,
+): Promise<void> {
+  const definitions: Record<string, string> = { ...phase6Indexes };
+  if (withWorkflow)
+    Object.assign(definitions, {
+      ix_eval_retry_open:
+        'CREATE UNIQUE INDEX ix_eval_retry_open ON public.evaluation_retry_authorizations USING btree ("studentId", "testId") WHERE ("consumidoPor" IS NULL)',
+      ix_eval_attempt_owner:
+        'CREATE INDEX ix_eval_attempt_owner ON public.evaluation_attempts USING btree ("studentId", "testId")',
+    });
+  const names = Object.keys(definitions);
   const rows = (await reader.query(
     `SELECT c.relname AS name, pg_get_indexdef(c.oid) AS definition
     FROM pg_index i JOIN pg_class c ON c.oid = i.indexrelid
@@ -169,7 +195,7 @@ async function checkPerformanceIndexes(reader: Reader): Promise<void> {
   )) as Array<{ name: string; definition: string }>;
   const observed = new Map(rows.map((row) => [row.name, row.definition]));
   const mismatches = names.filter(
-    (name) => observed.get(name) !== phase6Indexes[name],
+    (name) => observed.get(name) !== definitions[name],
   );
   if (mismatches.length) {
     throw new SchemaCompatibilityError(
