@@ -9,7 +9,6 @@
   },
   "routes": [
     { "src": "/api/demo/(.*)", "dest": "/api/gateway?route=$1" },
-    { "src": "/salir-demo", "dest": "/api/gateway?exit=1" },
     { "src": "/favicon\\.ico", "dest": "/favicon.svg" },
     { "handle": "filesystem" },
     { "src": "/(.*)", "dest": "/api/gateway" }

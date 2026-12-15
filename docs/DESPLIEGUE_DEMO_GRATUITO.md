@@ -1,5 +1,8 @@
 # Preparación del despliegue gratuito para la demostración
 
+> Para el candidato de Fase 11, aplicar el [procedimiento de acceso web directo](ACCESO_WEB_DIRECTO.md). El perfil con invitaciones descrito aquí corresponde al despliegue anterior.
+
+
 Estado: propuesta en la rama local `despliegue-demo`, sobre `de4116898713df33197236bfd6978c83e67eb15b`. La demostración requiere autorización independiente. El alcance se limita a registros y cuentas sintéticos. La base persistente de Codex Cloud no es origen ni destino y la entrega no requiere dominios comprados, servicios de pago ni SSO.
 
 ## Compatibilidad y límites

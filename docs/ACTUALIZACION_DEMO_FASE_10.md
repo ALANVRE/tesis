@@ -1,5 +1,8 @@
 # Actualización y retorno de la demostración privada
 
+> Para el candidato de Fase 11, aplicar el [procedimiento de acceso web directo](ACCESO_WEB_DIRECTO.md). El perfil con invitaciones descrito aquí corresponde al despliegue anterior.
+
+
 Este procedimiento requiere autorización posterior. Mantiene los planes gratuitos, la autenticación de la demostración y el uso de datos sintéticos. La [configuración de las plataformas](DESPLIEGUE_DEMO_GRATUITO.md) sigue siendo la referencia para las variables existentes. El operador debe sustituir `SHA_AUTORIZADO` por el SHA completo que se apruebe después de publicar el código.
 
 ## Preparación común

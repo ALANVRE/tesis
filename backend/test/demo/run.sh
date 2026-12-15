@@ -119,51 +119,61 @@ done
 [[ "$(ss -H -ltn "sport = :$PORT" | awk '{print $4}')" == "127.0.0.1:$PORT" ]]
 status() { curl --noproxy '*' -sS -o /dev/null -w '%{http_code}' "$@"; }
 [[ "$(status -X POST -H 'Content-Type: application/json' -d '{}' "$url/auth/login")" == 403 ]]
-[[ "$(status -H "X-Demo-Gateway-Key: $DEMO_GATEWAY_KEY" "$url/tests")" == 401 ]]
+[[ "$(status -H "X-Demo-Gateway-Key: $DEMO_GATEWAY_KEY" -H "Origin: $CORS_ORIGIN" -H "X-Demo-Client-Ip: 192.0.2.1" "$url/tests")" == 401 ]]
 [[ "$(status -H "X-Demo-Gateway-Key: $DEMO_GATEWAY_KEY" -H 'Origin: https://ajeno.example.test' "$url/tests")" == 403 ]]
 [[ "$(status -X POST -H "X-Demo-Gateway-Key: $DEMO_GATEWAY_KEY" -H 'Content-Type: application/json' -d '{}' "$url/auth/login")" == 403 ]]
-[[ "$(status -X POST -H "X-Demo-Gateway-Key: $DEMO_GATEWAY_KEY" -H 'Content-Encoding: gzip' -H 'X-Demo-Viewer: tribunal' -d '{}' "$url/auth/login")" == 415 ]]
+[[ "$(status -X POST -H "X-Demo-Gateway-Key: $DEMO_GATEWAY_KEY" -H 'Content-Encoding: gzip' -H 'X-Demo-Client-Ip: 192.0.2.1' -d '{}' "$url/auth/login")" == 415 ]]
 export TEST_DEMO_API="$url" TEST_DEMO_LOG="$work/api.log"
 node <<'NODE'
 const assert = require('node:assert/strict');
 const { randomBytes } = require('node:crypto');
 const { readFileSync } = require('node:fs');
 const endpoint = process.env.TEST_DEMO_API;
-async function post(route, alias, body, token) {
+async function post(route, ip, body, token) {
   return fetch(endpoint + route, {
     method: 'POST',
-    headers: { 'X-Demo-Gateway-Key': process.env.DEMO_GATEWAY_KEY, 'X-Demo-Viewer': alias,
+    headers: { 'X-Demo-Gateway-Key': process.env.DEMO_GATEWAY_KEY, 'X-Demo-Client-Ip': ip, Origin: process.env.CORS_ORIGIN,
       ...(body ? { 'Content-Type': 'application/json' } : {}),
       ...(token ? { Authorization: 'Bearer ' + token } : {}) },
     body: body ? JSON.stringify(body) : undefined,
   });
 }
 (async () => {
-  for (let i = 0; i < 8; i++) assert.equal((await post('/demo-admission-check', 'tribunal')).status, 204);
-  const blocked = await post('/demo-admission-check', 'tribunal');
-  assert.equal(blocked.status, 429);
-  assert.ok(Number(blocked.headers.get('retry-after')) > 0);
-  assert.equal(blocked.headers.get('cache-control'), 'no-store');
-  for (let i = 0; i < 37; i++) assert.equal((await post('/demo-admission-check', 'alias-' + i)).status, 204);
-  assert.equal((await post('/demo-admission-check', 'alias-fuera')).status, 429);
-  const owner = await post('/auth/login', 'propietario', { email: process.env.TEST_ADMIN_EMAIL, password: process.env.TEST_ADMIN_PASSWORD });
+  const owner = await post('/auth/login', '192.0.2.1', { email: process.env.TEST_ADMIN_EMAIL, password: process.env.TEST_ADMIN_PASSWORD });
   assert.equal(owner.status, 201);
   assert.equal((await owner.json()).usuario.rol, 'admin');
-  const student = await post('/auth/login', 'estudiante', { email: process.env.DEMO_STUDENT_EMAIL, password: process.env.DEMO_STUDENT_PASSWORD });
+  const student = await post('/auth/login', '192.0.2.2', { email: process.env.DEMO_STUDENT_EMAIL, password: process.env.DEMO_STUDENT_PASSWORD });
   assert.equal(student.status, 201);
   const session = await student.json();
   assert.equal(session.usuario.rol, 'student');
   const marker = randomBytes(24).toString('hex');
-  const invalid = await post('/resultados', 'estudiante', {
+  const invalid = await post('/resultados', '192.0.2.2', {
     attemptId: 'intento-invalido', respuestas: { 1: marker },
   }, session.token);
   assert.equal(invalid.status, 400);
   const output = readFileSync(process.env.TEST_DEMO_LOG, 'utf8');
   assert.ok(!output.includes(marker) && !output.includes(session.token));
-  for (let i = 0; i < 10; i++) assert.equal((await post('/AUTH/Login/', 'tribunal', {})).status, 400);
-  assert.equal((await post('/auth/login', 'tribunal', {})).status, 429);
-  assert.equal((await post('/auth/login', 'otra-invitacion', {})).status, 400);
-  console.log('Límites de acceso: por alias y global; login de ambos roles; variantes de ruta limitadas.');
+  for (let i = 0; i < 10; i++) assert.equal((await post('/AUTH/Login/', '192.0.2.3', {})).status, 400);
+  assert.equal((await post('/auth/login', '192.0.2.3', {})).status, 429);
+  assert.equal((await post('/auth/login', '192.0.2.4', {})).status, 400);
+  const bad = await post('/auth/login', '192.0.2.4', { email: process.env.TEST_ADMIN_EMAIL, password: randomBytes(20).toString('hex') });
+  assert.equal(bad.status, 401);
+  for (let i = 0; i < 46; i++) assert.equal((await post('/auth/login', '198.51.100.' + (i + 1), {})).status, 400);
+  const blocked = await post('/auth/login', '203.0.113.1', {});
+  assert.equal(blocked.status, 429);
+  assert.ok(Number(blocked.headers.get('retry-after')) > 0);
+  const readHeaders = {
+    'X-Demo-Gateway-Key': process.env.DEMO_GATEWAY_KEY,
+    'X-Demo-Client-Ip': '203.0.113.2',
+    Origin: process.env.CORS_ORIGIN,
+  };
+  for (let i = 0; i < 240; i++) {
+    const response = await fetch(endpoint + '/tests', { headers: readHeaders });
+    assert.equal(response.status, 401);
+    await response.body.cancel();
+  }
+  assert.equal((await fetch(endpoint + '/tests', { headers: readHeaders })).status, 429);
+  console.log('Login por IP y global, y límite API por IP comprobados.');
 })().catch(() => { console.error('Falló la comprobación de acceso y límites.'); process.exitCode = 1; });
 NODE
 for sensitive in "$DB_PASSWORD" "$JWT_SECRET" "$DEMO_GATEWAY_KEY" "$TEST_ADMIN_PASSWORD" "$DEMO_STUDENT_PASSWORD"; do
@@ -173,7 +183,7 @@ for sensitive in "$DB_PASSWORD" "$JWT_SECRET" "$DEMO_GATEWAY_KEY" "$TEST_ADMIN_P
   fi
 done
 allowed=$(curl --noproxy '*' -sS -o /dev/null -w '%header{access-control-allow-origin}' \
-  -H "X-Demo-Gateway-Key: $DEMO_GATEWAY_KEY" -H "Origin: $CORS_ORIGIN" "$url/tests")
+  -H "X-Demo-Gateway-Key: $DEMO_GATEWAY_KEY" -H "Origin: $CORS_ORIGIN" -H "X-Demo-Client-Ip: 192.0.2.1" "$url/tests")
 [[ "$allowed" == "$CORS_ORIGIN" ]]
 if env -u DEMO_GATEWAY_KEY node dist/main.js >"$work/missing.log" 2>&1; then
   echo 'El perfil sin llave no fue rechazado.' >&2

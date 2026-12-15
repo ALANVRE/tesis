@@ -13,8 +13,6 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
-let invitationTimer: number | undefined;
-
 function leavePrivateSession() {
   clearSession();
   const root = document.getElementById('root');
@@ -23,22 +21,11 @@ function leavePrivateSession() {
 }
 
 api.interceptors.response.use(
-  (response) => {
-    const remaining = Number(response.headers['x-demo-session-seconds']);
-    if (Number.isInteger(remaining) && remaining > 0 && remaining <= 3600) {
-      window.clearTimeout(invitationTimer);
-      invitationTimer = window.setTimeout(leavePrivateSession, remaining * 1000);
-    }
-    return response;
-  },
+  (response) => response,
   (error: unknown) => {
     if (axios.isAxiosError(error) && error.response?.status === 401) {
       const token = getToken();
-      if (
-        error.response.headers['x-demo-session'] === 'expired' ||
-        (token && error.config?.headers.get('Authorization') === `Bearer ${token}`)
-      ) {
-        window.clearTimeout(invitationTimer);
+      if (token && error.config?.headers.get('Authorization') === `Bearer ${token}`) {
         leavePrivateSession();
       }
     }

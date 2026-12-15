@@ -1,30 +1,30 @@
 import { timingSafeEqual } from 'node:crypto';
+import { isIP } from 'node:net';
 import type { RequestHandler } from 'express';
 
 const WINDOW_MS = 60_000;
-const VIEWER = /^[a-z][a-z0-9-]{0,39}$/;
 
 function attemptLimit(
   totalLimit: number,
-  viewerLimit: number,
+  clientLimit: number,
   now: () => number,
 ) {
   const counts = new Map<string, number>();
   let expires = 0;
   let total = 0;
-  return (viewer: string) => {
+  return (client: string) => {
     const time = now();
     if (time >= expires) {
       expires = time + WINDOW_MS;
       total = 0;
       counts.clear();
     }
-    const count = counts.get(viewer) ?? 0;
-    if (total >= totalLimit || count >= viewerLimit) {
+    const count = counts.get(client) ?? 0;
+    if (total >= totalLimit || count >= clientLimit) {
       return Math.max(1, Math.ceil((expires - time) / 1000));
     }
     total++;
-    counts.set(viewer, count + 1);
+    counts.set(client, count + 1);
     return 0;
   };
 }
@@ -52,7 +52,7 @@ export function demoAccess(env = process.env, now = Date.now) {
   }
 
   const expected = Buffer.from(key, 'hex');
-  const inviteLimit = attemptLimit(45, 8, now);
+  const apiLimit = attemptLimit(1800, 240, now);
   const loginLimit = attemptLimit(60, 10, now);
   const middleware: RequestHandler = (request, response, next) => {
     const supplied = request.get('X-Demo-Gateway-Key') ?? '';
@@ -75,24 +75,20 @@ export function demoAccess(env = process.env, now = Date.now) {
       return;
     }
     const path = request.path.toLowerCase().replace(/\/+$/, '');
-    const admission = path === '/api/demo-admission-check';
-    const login = path === '/api/auth/login';
-    if (admission || (login && request.method === 'POST')) {
-      const viewer = request.get('X-Demo-Viewer') ?? '';
-      if (request.method !== 'POST' || !VIEWER.test(viewer)) {
-        response.status(403).json({ message: 'Acceso restringido' });
-        return;
-      }
-      const retry = (admission ? inviteLimit : loginLimit)(viewer);
-      if (retry) {
-        response.setHeader('Retry-After', String(retry));
-        response.status(429).json({ message: 'Espera antes de reintentar' });
-        return;
-      }
-      if (admission) {
-        response.status(204).end();
-        return;
-      }
+    const clientIp = request.get('X-Demo-Client-Ip') ?? '';
+    if (callerOrigin !== origin || !isIP(clientIp)) {
+      response.status(403).json({ message: 'Acceso restringido' });
+      return;
+    }
+    const retry =
+      apiLimit(clientIp) ||
+      (path === '/api/auth/login' && request.method === 'POST'
+        ? loginLimit(clientIp)
+        : 0);
+    if (retry) {
+      response.setHeader('Retry-After', String(retry));
+      response.status(429).json({ message: 'Espera antes de reintentar' });
+      return;
     }
     next();
   };

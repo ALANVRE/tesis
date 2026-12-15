@@ -112,10 +112,10 @@ test(
 );
 
 test(
-  'una invitación que vence en la pasarela real bloquea documento y API y permite recuperar el mismo intento',
+  'la pasarela abre el login, conserva el JWT y recupera el mismo intento tras cerrar sesión',
   { timeout: 85000 },
   async (t) => {
-    const temp = await mkdtemp(join(tmpdir(), 'tesis-invitation-'));
+    const temp = await mkdtemp(join(tmpdir(), 'tesis-direct-'));
     t.after(() => rm(temp, { force: true, recursive: true }));
     const key = join(temp, 'fixture.key');
     const cert = join(temp, 'fixture.crt');
@@ -172,7 +172,7 @@ test(
           await gateway(
             {
               method: req.method,
-              headers: req.headers,
+              headers: { ...req.headers, 'x-vercel-forwarded-for': '192.0.2.10' },
               url: url.pathname + url.search,
               body: chunks.length ? Buffer.concat(chunks).toString('utf8') : undefined,
             },
@@ -196,58 +196,33 @@ test(
       server.listen(0, '127.0.0.1', resolve);
     });
     const canonical = 'https://127.0.0.1:' + server.address().port;
-    const expiry = Math.floor(Date.now() / 1000) + 25;
-    const invite = (seconds) => ({
-      code: randomBytes(32).toString('hex'),
-      expiresAt: new Date(seconds * 1000).toISOString().replace('.000Z', 'Z'),
-    });
-    const first = invite(expiry);
-    const second = invite(expiry + 75);
     gateway = createGateway({
       env: {
         VERCEL_ENV: 'production',
         DEMO_VERCEL_ORIGIN: canonical,
         DEMO_RENDER_ORIGIN: 'https://upstream.example.test',
         DEMO_GATEWAY_KEY: randomBytes(32).toString('hex'),
-        DEMO_SESSION_SECRET: randomBytes(32).toString('hex'),
-        DEMO_VIEWERS_JSON: JSON.stringify(
-          Object.fromEntries(
-            Object.entries({ primero: first, segundo: second }).map(([alias, invite]) => [
-              alias,
-              {
-                expiresAt: invite.expiresAt,
-                sha256: createHash('sha256').update(invite.code).digest('hex'),
-              },
-            ]),
-          ),
-        ),
       },
       loadShell: () => readFile(join(artifact, 'index.html')),
-      fetchUpstream: (url, init) =>
-        url.pathname === '/api/demo-admission-check'
-          ? Promise.resolve(new Response(null, { status: 204 }))
-          : fetch(new URL(url.pathname + url.search, backend), init),
+      fetchUpstream: (url, init) => fetch(new URL(url.pathname + url.search, backend), init),
     });
     const page = await browserFor(t, ['--ignore-certificate-errors-spki-list=' + spki]);
-    const admit = async (alias, code) => {
-      await page.getByLabel('Alias').fill(alias);
-      await page.getByLabel('Código').fill(code);
-      await page.getByRole('button', { name: 'Entrar' }).click();
-      await page.getByRole('heading', { name: 'Iniciar sesión' }).waitFor();
-    };
-    assert.equal((await page.goto(canonical)).status(), 401);
-    await admit('primero', first.code);
+    assert.equal((await page.goto(canonical)).status(), 200);
+    assert.equal(
+      await page.evaluate(async () => (await fetch('/api/demo/evaluaciones/disponibles')).status),
+      401,
+    );
+    await page.getByLabel('Correo electrónico').fill(testAccount);
+    await page.getByLabel('Contraseña', { exact: true }).fill('synthetic-invalid-password');
+    await page.getByRole('button', { name: 'Iniciar sesión' }).click();
+    await page.getByText(/No se pudo iniciar sesión/).waitFor();
     await login(page);
     const attempt = await startAndSave(page, /Salud General/i);
-    await page.getByRole('heading', { name: 'Demostración privada' }).waitFor({ timeout: 32000 });
+    await page.getByRole('button', { name: 'Cerrar sesión' }).click();
+    await page.getByRole('heading', { name: 'Iniciar sesión' }).waitFor();
+    await page.goto(canonical + attempt);
+    await page.getByRole('heading', { name: 'Iniciar sesión' }).waitFor();
     assert.equal(await choice(page).count(), 0);
-    assert.equal((await page.goto(canonical + attempt)).status(), 401);
-    const denied = await page.evaluate(async () => {
-      const response = await fetch('/api/demo/evaluaciones/disponibles');
-      return [response.status, await response.text(), response.headers.get('cache-control')];
-    });
-    assert.deepEqual(denied, [401, '', 'private, no-store']);
-    await admit('segundo', second.code);
     await login(page);
     await resume(page, /Salud General/i, attempt);
   },
